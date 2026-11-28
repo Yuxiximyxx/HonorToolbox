@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/HonorToolbox-1.10.3-release.apk
+          cp "$SRC" dist/HonorToolbox-1.10.4-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.10.3-release.apk
+          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.10.4-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,48 +66,40 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.10.3
-          name: 荣耀工具箱 1.10.3
+          tag_name: v1.10.4
+          name: 荣耀工具箱 1.10.4
           body: |
-            ## 荣耀工具箱 1.10.3（修快服务改向闲置后首击偶发失效）
+            ## 荣耀工具箱 1.10.4（资源库新增文件夹排序）
 
-            ### 本版改动（只动 QuickGesture 配置读取，其余功能未动）
+            ### 本版改动（只动资源库增强 LibraryPlus，其余功能未动）
 
-            现象：闲置一段时间后第一次从屏幕底角斜上滑，
-            仍偶发不跳目标应用、直接打开快服务本身，过一
-            会儿又自愈。
+            新增「文件夹排序」（资源库增强 → 文件夹排序，
+            新建分类页顶部也有入口）：
 
-            定案（用户导出 quickgesture.log 逐行分析）：快
-            服务进程实例呈双稳态——约半数实例从启动起，
-            工具箱 ContentProvider 每次读取都立即抛
-            IllegalArgumentException，预热、决策点多枪重试、
-            onResume 二审全灭且该实例终身不恢复；另一半
-            实例首次读取即成功、之后一切正常。v1.10.1 的
-            预热提前与重试加码都按设计执行了，但通道可用
-            性是进程实例级的二值状态，不是时序问题，重试
-            路线到此为止。
+            - 文件夹排序：建议、12 个系统分类与新建分类
+              全部可调顺序（上移/下移），资源库按新顺序
+              显示文件夹。
+            - 文件夹内排序：点任一文件夹进入二级页，单
+              独调整该文件夹内应用的显示顺序；没排过的
+              应用保持系统原有顺序跟在后面。
+            - 两项都可一键恢复默认/清除。
 
-            修法：决策不再依赖实时 Provider 读取——
+            实现：配置新增 folderOrder / folderAppOrder
+            两个字段（旧配置缺字段自动按空处理）；hook
+            侧用 DexKit 以 FolderModel 构造函数的调用链
+            定位文件夹列表的组装/交付方法，在入参/返回
+            值处按配置重排文件夹列表，并在 FolderModel
+            构造时（及组装点兜底）重排每个文件夹的应用
+            列表。配置为空时完全不介入，原有行为不变。
 
-            - 新增宿主本地缓存：hook 在快服务进程内用宿
-              主 Context，把每次成功读到的配置顺手写入
-              快服务自己的私有存储；宿主读自己的私有存
-              储永远可用，不受 Provider 双稳态影响。
-            - 读取顺序：各读取点先按现逻辑读 Provider
-              （保留现有短重试），全失败且本地缓存存在
-              时用缓存配置照常走完决策（日志记 config
-              from local cache）；进程启动预热阶段读到
-              缓存即灌进进程内缓存，后续手势直接命中。
-            - Provider 读取失败的日志改记异常全文（类
-              名 + message），为下一轮取证留证据。
+            已知局限：「建议」文件夹若在当前资源库版本
+            中没有独立成夹，排它不会生效；夹内排序页只
+            列得出资源库已同步、或已在「自定义分类」中
+            调整过的应用。
 
-            配置语义、默认值、设置界面与改向行为不变；
-            缓存只存配置本身。MagicPods 等其他组件一行
-            未动。
-
-            **复验点**：装 v1.10.3 后先正常斜滑一次（让
-            缓存落盘），再强停快服务、放置一段时间让进
-            程被回收，第一次底角斜滑应直接跳目标应用、
-            不再先进快服务本身；正常点开快服务图标仍应
-            放行。
+            **验法**：装后打开工具箱 → 系统 → 资源库增
+            强 → 文件夹排序，把某个文件夹移到最前、再
+            进一个文件夹把某个应用移到最前；重启作用域
+            后打开资源库，确认文件夹顺序与夹内顺序都按
+            设置显示，原有隐藏/改名/自定义分类不回归。
           files: dist/*.apk

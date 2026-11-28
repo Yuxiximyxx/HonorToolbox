@@ -14,7 +14,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.CustomFoldersScreen
+import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.FolderAppSortScreen
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.FolderDetailScreen
+import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.FolderSortScreen
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.HiddenAppsScreen
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.HomeScreen
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.HonorSearchHomeScreen
@@ -82,7 +84,11 @@ private fun LibraryPlusHost(
 
     CompositionLocalProvider(LocalLpBottomInset provides bottomInset) {
         BackHandler(enabled = page != rootPage) {
-            page = if (page.startsWith("folder:")) "folders" else rootPage
+            page = when {
+                page.startsWith("folder:") -> "folders"
+                page.startsWith("sortapp:") -> "sort"
+                else -> rootPage
+            }
         }
         val backRoot = { page = rootPage }
         when {
@@ -93,6 +99,13 @@ private fun LibraryPlusHost(
             page == "folders" -> CustomFoldersScreen(
                 cfg, update, open = { page = it }, onBack = backRoot,
             )
+            page == "sort" -> FolderSortScreen(
+                cfg, update, open = { page = it }, onBack = backRoot,
+            )
+            page.startsWith("sortapp:") -> {
+                val id = page.removePrefix("sortapp:").toIntOrNull() ?: -1
+                FolderAppSortScreen(id, cfg, update) { page = "sort" }
+            }
             else -> when (page) {
                 "hidden" -> HiddenAppsScreen(cfg, update, backRoot)
                 "rename" -> RenameScreen(cfg, update, backRoot)

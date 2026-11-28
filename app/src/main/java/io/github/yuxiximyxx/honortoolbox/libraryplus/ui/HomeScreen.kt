@@ -116,6 +116,12 @@ fun HomeScreen(
                     summary = if (cfg.mapping.isEmpty()) "全部按系统分类" else "已调整 ${cfg.mapping.size} 个应用",
                     onClick = { open("mapping") },
                 )
+                SuperArrow(
+                    title = "文件夹排序",
+                    summary = if (cfg.folderOrder.isEmpty() && cfg.folderAppOrder.isEmpty()) "调整文件夹与夹内应用的顺序"
+                    else "已自定义顺序 · ${cfg.folderAppOrder.size} 个文件夹排了夹内应用",
+                    onClick = { open("sort") },
+                )
             }
         }
         item { SmallTitle("桌面手势") }

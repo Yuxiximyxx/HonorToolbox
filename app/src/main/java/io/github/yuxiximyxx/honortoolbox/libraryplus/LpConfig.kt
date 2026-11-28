@@ -50,6 +50,9 @@ object Const {
     )
     val FOLDER_IDS: Set<Int> = FOLDERS.map { it.first }.toSet()
 
+    /** 「建议」文件夹 id（数据层若独立成夹则同样参与排序；不存在时排序项自动忽略） */
+    const val SUGGEST_FOLDER_ID = 100
+
     /** 新建分类：id 从 1001 起（避开 100 建议、201–204 热门/推荐、302 等系统内部 id） */
     const val CUSTOM_FOLDER_BASE = 1000
     const val CUSTOM_FOLDER_MAX_ID = 9999
@@ -237,6 +240,10 @@ data class LpConfig(
     val customFolders: List<CustomFolder> = emptyList(),
     /** 已分配过的最大自定义分类 id，删除后不复用 */
     val folderSeq: Int = Const.CUSTOM_FOLDER_BASE,
+    /** 文件夹排序：文件夹 id 的期望顺序（未列出的保持宿主原序追加在后） */
+    val folderOrder: List<Int> = emptyList(),
+    /** 文件夹内排序：文件夹 id → 包名期望顺序（未列出的保持宿主原序追加在后） */
+    val folderAppOrder: Map<Int, List<String>> = emptyMap(),
     val ts: Long = 0L,
 ) {
     fun customName(folderId: Int): String? = folderNames[folderId]?.takeIf { it.isNotBlank() }
@@ -247,8 +254,12 @@ data class LpConfig(
     fun folderTitle(id: Int): String? = customName(id) ?: customFolder(id)?.name
 
     /** 模块界面显示用名称（系统分类显示改名后名称） */
-    fun displayName(id: Int): String =
-        customName(id) ?: customFolder(id)?.name ?: Const.FOLDERS.firstOrNull { it.first == id }?.second ?: id.toString()
+    fun displayName(id: Int): String {
+        customName(id)?.let { return it }
+        customFolder(id)?.let { return it.name }
+        Const.FOLDERS.firstOrNull { it.first == id }?.let { return it.second }
+        return if (id == Const.SUGGEST_FOLDER_ID) "建议" else id.toString()
+    }
 
     fun isValidTarget(id: Int): Boolean = id in Const.FOLDER_IDS || customFolder(id) != null
 
@@ -264,7 +275,34 @@ data class LpConfig(
 
     /** 删除分类：其中的应用回到系统分类（去掉映射） */
     fun deleteFolder(id: Int): LpConfig =
-        copy(customFolders = customFolders.filter { it.id != id }, mapping = mapping.filterValues { it != id })
+        copy(
+            customFolders = customFolders.filter { it.id != id },
+            mapping = mapping.filterValues { it != id },
+            folderOrder = folderOrder.filter { it != id },
+            folderAppOrder = folderAppOrder - id,
+        )
+
+    /** 文件夹的完整有效顺序：folderOrder 中仍存在的文件夹在前，其余按默认顺序（建议→系统分类→新建分类）补齐 */
+    fun effectiveFolderOrder(): List<Int> {
+        val all = ArrayList<Int>()
+        all += Const.SUGGEST_FOLDER_ID
+        all += Const.FOLDERS.map { it.first }
+        all += customFolders.map { it.id }
+        val head = folderOrder.filter { it in all }
+        return head + all.filter { it !in head }
+    }
+
+    /** 夹内应用的完整有效顺序：已保存的顺序在前（仅仍在该夹的），其余按给定当前顺序补齐 */
+    fun effectiveAppOrder(folderId: Int, current: List<String>): List<String> {
+        val saved = folderAppOrder[folderId] ?: return current
+        val head = saved.filter { it in current }
+        return head + current.filter { it !in head }
+    }
+
+    fun withAppOrder(folderId: Int, order: List<String>): LpConfig =
+        copy(folderAppOrder = folderAppOrder.toMutableMap().apply {
+            if (order.isEmpty()) remove(folderId) else put(folderId, order)
+        })
 
     /** 上滑打开荣耀搜索只在开启右侧入口时生效（否则资源库将无法进入） */
     val swipeUpSearchActive: Boolean get() = rightEntry && swipeUpSearch
@@ -282,6 +320,8 @@ data class LpConfig(
         put("search", search.toJson())
         put("customFolders", JSONArray().apply { customFolders.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) } })
         put("folderSeq", folderSeq)
+        put("folderOrder", JSONArray(folderOrder))
+        put("folderAppOrder", JSONObject().apply { folderAppOrder.forEach { (k, v) -> if (v.isNotEmpty()) put(k.toString(), JSONArray(v)) } })
     }.toString()
 
     companion object {
@@ -309,6 +349,26 @@ data class LpConfig(
                 o.optJSONObject("mapping")?.let { m ->
                     m.keys().forEach { k -> val v = m.optInt(k, -1); if (v in Const.FOLDER_IDS || v in customIds) mapping[k] = v }
                 }
+                val validOrderIds = customIds + Const.FOLDER_IDS + Const.SUGGEST_FOLDER_ID
+                val folderOrder = ArrayList<Int>()
+                o.optJSONArray("folderOrder")?.let { a ->
+                    for (i in 0 until a.length()) {
+                        val v = a.optInt(i, -1)
+                        if (v in validOrderIds && v !in folderOrder) folderOrder += v
+                    }
+                }
+                val appOrder = HashMap<Int, List<String>>()
+                o.optJSONObject("folderAppOrder")?.let { m ->
+                    m.keys().forEach { k ->
+                        val id = k.toIntOrNull() ?: return@forEach
+                        if (id !in validOrderIds) return@forEach
+                        val l = ArrayList<String>()
+                        m.optJSONArray(k)?.let { a ->
+                            for (i in 0 until a.length()) a.optString(i).takeIf { s -> s.isNotEmpty() && s !in l }?.let(l::add)
+                        }
+                        if (l.isNotEmpty()) appOrder[id] = l
+                    }
+                }
                 LpConfig(
                     hidden = hidden,
                     folderNames = names,
@@ -320,6 +380,8 @@ data class LpConfig(
                     search = SearchCfg.fromJson(o.optJSONObject("search")),
                     customFolders = folders,
                     folderSeq = o.optInt("folderSeq", Const.CUSTOM_FOLDER_BASE).coerceIn(Const.CUSTOM_FOLDER_BASE, Const.CUSTOM_FOLDER_MAX_ID),
+                    folderOrder = folderOrder,
+                    folderAppOrder = appOrder,
                     ts = o.optLong("ts", 0L),
                 )
             } catch (_: Throwable) {

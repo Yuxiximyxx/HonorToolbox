@@ -153,6 +153,15 @@ fun CustomFoldersScreen(
             )
         },
     ) {
+        item {
+            Card(Modifier.padding(horizontal = 12.dp).padding(bottom = 6.dp).fillMaxWidth()) {
+                SuperArrow(
+                    title = "文件夹排序",
+                    summary = "调整文件夹顺序与每个文件夹内应用的顺序",
+                    onClick = { open("sort") },
+                )
+            }
+        }
         item { SmallTitle("我的分类 · 在资源库中长按文件夹可拖动排序") }
         if (cfg.customFolders.isEmpty()) {
             item {

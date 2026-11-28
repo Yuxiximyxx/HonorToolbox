@@ -7,6 +7,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
@@ -44,6 +45,7 @@ internal object HiboardHooks {
         hookCollectAppByFolderType()
         hookHiddenUseCase(targets.hiddenClass, targets.hiddenMethod)
         hookFolderTitle(targets.folderClass)
+        hookFolderOrder(targets)
         hookSlideFromRight()
         hookSwipeToClose()
     }
@@ -83,12 +85,21 @@ internal object HiboardHooks {
     }
 
     // ------------------------------------------------------------------ DexKit
-    private data class Targets(val hiddenClass: String, val hiddenMethod: String, val folderClass: String)
+    /** 文件夹列表组装链上的一个方法（类名 + 方法名 + 参数类型名） */
+    private data class MethodRef(val cls: String, val name: String, val params: List<String>)
+
+    private data class Targets(
+        val hiddenClass: String,
+        val hiddenMethod: String,
+        val folderClass: String,
+        /** 组装/交付文件夹列表的方法：FolderModel 构造的调用方及其再上一层调用方 */
+        val listMethods: List<MethodRef> = emptyList(),
+    )
 
     private fun resolveTargets(lpparam: XC_LoadPackage.LoadPackageParam): Targets {
         val apk = lpparam.appInfo?.sourceDir
         val apkFile = apk?.let(::File)
-        val key = if (apkFile != null) "${apkFile.length()}-${apkFile.lastModified()}-v1" else "unknown"
+        val key = if (apkFile != null) "${apkFile.length()}-${apkFile.lastModified()}-v2" else "unknown"
         val cacheFile = lpparam.appInfo?.dataDir?.let { File(it, "files/libraryplus_dexkit.json") }
 
         // 1. 缓存
@@ -96,7 +107,16 @@ internal object HiboardHooks {
             if (cacheFile != null && cacheFile.canRead()) {
                 val o = JSONObject(cacheFile.readText())
                 if (o.optString("key") == key) {
-                    val t = Targets(o.getString("hiddenClass"), o.getString("hiddenMethod"), o.getString("folderClass"))
+                    val refs = ArrayList<MethodRef>()
+                    o.optJSONArray("listMethods")?.let { a ->
+                        for (i in 0 until a.length()) {
+                            val r = a.optJSONObject(i) ?: continue
+                            val params = ArrayList<String>()
+                            r.optJSONArray("p")?.let { pa -> for (j in 0 until pa.length()) params += pa.optString(j) }
+                            refs += MethodRef(r.getString("c"), r.getString("m"), params)
+                        }
+                    }
+                    val t = Targets(o.getString("hiddenClass"), o.getString("hiddenMethod"), o.getString("folderClass"), refs)
                     Lg.i("dexkit cache hit: $t")
                     return t
                 }
@@ -109,6 +129,7 @@ internal object HiboardHooks {
         var hiddenClass = FALLBACK_HIDDEN_CLASS
         var hiddenMethod = FALLBACK_HIDDEN_METHOD
         var folderClass = FALLBACK_FOLDER_CLASS
+        var listMethods: List<MethodRef> = emptyList()
         var ok = false
         if (apk != null) {
             try {
@@ -131,24 +152,74 @@ internal object HiboardHooks {
                     } else Lg.e("dexkit: hidden usecase not found, use fallback")
                     if (c != null) folderClass = c.name else Lg.e("dexkit: folder model not found, use fallback")
                     ok = m != null && c != null
+                    if (c != null) listMethods = findFolderListMethods(bridge, folderClass)
                 }
             } catch (t: Throwable) {
                 Lg.e("dexkit failed, use fallback names", t)
             }
         }
-        val t = Targets(hiddenClass, hiddenMethod, folderClass)
+        val t = Targets(hiddenClass, hiddenMethod, folderClass, listMethods)
         Lg.i("dexkit result ok=$ok: $t")
         if (ok && cacheFile != null) {
             try {
                 cacheFile.parentFile?.mkdirs()
                 cacheFile.writeText(JSONObject().apply {
                     put("key", key); put("hiddenClass", hiddenClass); put("hiddenMethod", hiddenMethod); put("folderClass", folderClass)
+                    put("listMethods", org.json.JSONArray().apply {
+                        listMethods.forEach { r ->
+                            put(JSONObject().apply {
+                                put("c", r.cls); put("m", r.name); put("p", org.json.JSONArray(r.params))
+                            })
+                        }
+                    })
                 }.toString())
             } catch (e: Throwable) {
                 Lg.e("write dexkit cache failed", e)
             }
         }
         return t
+    }
+
+    /**
+     * 定位文件夹列表的组装/交付点：文件夹列表必然由「构造 FolderModel 的方法」组装，
+     * 取其调用方（第一层，多为组装列表的 usecase）与再上一层调用方（第二层，多为交付给
+     * presenter/workspace 的方法），在这些方法上对入参/返回值中的 List<FolderModel> 重排。
+     */
+    private fun findFolderListMethods(bridge: DexKitBridge, folderClass: String): List<MethodRef> {
+        val refs = ArrayList<MethodRef>()
+        try {
+            val ctors = bridge.findMethod {
+                searchPackages(ML)
+                matcher {
+                    declaredClass = folderClass
+                    name = "<init>"
+                }
+            }
+            val seen = HashSet<String>()
+            fun add(clsName: String, mName: String, params: List<String>) {
+                if (clsName == folderClass) return
+                val k = "$clsName#$mName(${params.joinToString(",")})"
+                if (seen.add(k) && refs.size < 48) refs += MethodRef(clsName, mName, params)
+            }
+            val stage1 = ArrayList<org.luckypray.dexkit.result.MethodData>()
+            ctors.forEach { ctor ->
+                ctor.callers.forEach { caller ->
+                    stage1 += caller
+                    add(caller.className, caller.methodName, caller.paramTypeNames)
+                }
+            }
+            stage1.forEach { m ->
+                try {
+                    m.callers.forEach { caller -> add(caller.className, caller.methodName, caller.paramTypeNames) }
+                } catch (t: Throwable) {
+                    Lg.e("dexkit: stage2 callers failed for ${m.className}.${m.methodName}", t)
+                }
+            }
+            Lg.i("dexkit: folder list methods=${refs.size} (ctors=${ctors.size}, stage1=${stage1.size})")
+        } catch (t: Throwable) {
+            Lg.e("dexkit: folder list methods search failed", t)
+        }
+        return refs
     }
 
     // ------------------------------------------------------------------ 分类 / 隐藏
@@ -236,18 +307,21 @@ internal object HiboardHooks {
         require(ctors.isNotEmpty()) { "folder model ctor not found" }
         ctors.forEach { ctor ->
             XposedBridge.hookMethod(ctor, after("folderCtor") { p ->
-                if (idField != null) return@after
-                val id = p.args[0] as Int
-                val res = p.args[1] as Int
-                if (id == res) return@after
-                val f = cls.declaredFields.firstOrNull { f ->
-                    f.type == Int::class.javaPrimitiveType && !Modifier.isStatic(f.modifiers) &&
-                        run { f.isAccessible = true; f.getInt(p.thisObject) == id }
+                if (idField == null) {
+                    val id = p.args.getOrNull(0) as? Int ?: return@after
+                    val res = p.args.getOrNull(1) as? Int ?: return@after
+                    if (id != res) {
+                        val f = cls.declaredFields.firstOrNull { f ->
+                            f.type == Int::class.javaPrimitiveType && !Modifier.isStatic(f.modifiers) &&
+                                run { f.isAccessible = true; f.getInt(p.thisObject) == id }
+                        }
+                        if (f != null) {
+                            idField = f
+                            Lg.i("folder id field = ${f.name}")
+                        }
+                    }
                 }
-                if (f != null) {
-                    idField = f
-                    Lg.i("folder id field = ${f.name}")
-                }
+                reorderFolderApps(p.thisObject, p.args.getOrNull(0) as? Int, p.args.firstOrNull { it is List<*> } as? List<*>)
             })
         }
         // 标题 getter：无参、返回 String、非 toString
@@ -265,6 +339,180 @@ internal object HiboardHooks {
             })
         }
         Lg.i("folder title getters: ${getters.joinToString { it.name }}")
+    }
+
+    // ------------------------------------------------------------------ 文件夹内排序
+    @Volatile
+    private var appsField: Field? = null
+
+    /** 模型的 apps 列表字段（第一个 List 类型实例字段），构造参数里拿不到时兜底 */
+    private fun appsListOf(model: Any): List<*>? {
+        var f = appsField
+        if (f == null) {
+            f = model.javaClass.declaredFields.firstOrNull { fld ->
+                !Modifier.isStatic(fld.modifiers) && List::class.java.isAssignableFrom(fld.type)
+            } ?: return null
+            f.isAccessible = true
+            appsField = f
+            Lg.i("folder apps field = ${f.name}")
+        }
+        return try {
+            f.get(model) as? List<*>
+        } catch (t: Throwable) {
+            null
+        }
+    }
+
+    /** 按包名期望顺序原地重排 apps（未列出的保持原序追加在后）；顺序无变化时不动 */
+    private fun sortAppsInPlace(apps: List<*>, order: List<String>, folderId: Int) {
+        if (apps.size < 2) return
+        val rank = HashMap<String, Int>()
+        order.forEachIndexed { i, pkg -> rank[pkg] = i }
+        val sorted = apps.sortedWith(Comparator { a, b ->
+            val ra = if (a == null) Int.MAX_VALUE else rank[packageOf(a)] ?: Int.MAX_VALUE
+            val rb = if (b == null) Int.MAX_VALUE else rank[packageOf(b)] ?: Int.MAX_VALUE
+            ra.compareTo(rb)
+        })
+        if (sorted == apps) return
+        try {
+            @Suppress("UNCHECKED_CAST")
+            val m = apps as MutableList<Any?>
+            m.clear()
+            m.addAll(sorted)
+            Lg.i("folder app order applied: folder=$folderId size=${sorted.size}")
+        } catch (t: Throwable) {
+            Lg.e("folder app order failed: folder=$folderId", t)
+        }
+    }
+
+    /** FolderModel 构造完成时按配置重排其 apps 列表 */
+    private fun reorderFolderApps(model: Any, idHint: Int?, appsArg: List<*>?) {
+        val c = cfg
+        if (c.folderAppOrder.isEmpty()) return
+        val id = idField?.let { runCatching { it.getInt(model) }.getOrNull() } ?: idHint ?: return
+        val order = c.folderAppOrder[id] ?: return
+        val apps = appsArg ?: appsListOf(model) ?: return
+        sortAppsInPlace(apps, order, id)
+    }
+
+    // ------------------------------------------------------------------ 文件夹排序
+    private fun resolveMethod(ref: MethodRef): Method? = try {
+        val cls = XposedHelpers.findClass(ref.cls, cl)
+        cls.declaredMethods.firstOrNull { m ->
+            m.name == ref.name && m.parameterTypes.map { it.name } == ref.params
+        }
+    } catch (t: Throwable) {
+        Lg.e("resolve folder-list method $ref failed", t)
+        null
+    }
+
+    /**
+     * 文件夹排序：hook 组装链方法——before 重排入参中的 List<FolderModel>（消费方），
+     * after 重排返回值中的 List<FolderModel>（生产方）；顺带按配置重排每个文件夹的 apps。
+     * 列表不可变时以新列表替换 result（入参替换在 before 阶段同样有效）。
+     */
+    private fun hookFolderOrder(targets: Targets) {
+        if (targets.listMethods.isEmpty()) {
+            synchronized(HookReport) { HookReport.failed += "FolderOrder(no assembly method)" }
+            Lg.e("folder order: no assembly method found by dexkit")
+            return
+        }
+        val folderCls = try {
+            XposedHelpers.findClass(targets.folderClass, cl)
+        } catch (t: Throwable) {
+            synchronized(HookReport) { HookReport.failed += "FolderOrder(folder model class)" }
+            Lg.e("folder order: folder model class not found", t)
+            return
+        }
+        var hooked = 0
+        targets.listMethods.forEach { ref ->
+            val m = resolveMethod(ref) ?: return@forEach
+            try {
+                XposedBridge.hookMethod(m, object : XC_MethodHook() {
+                    override fun beforeHookedMethod(p: MethodHookParam) {
+                        try {
+                            if (cfg.folderOrder.isEmpty() && cfg.folderAppOrder.isEmpty()) return
+                            for (i in p.args.indices) {
+                                val a = p.args[i] as? List<*> ?: continue
+                                val r = processFolderList(a, folderCls, "${ref.cls}.${ref.name} arg$i") ?: continue
+                                if (r !== a) p.args[i] = r
+                                return
+                            }
+                        } catch (t: Throwable) {
+                            Lg.e("folderOrder before error", t)
+                        }
+                    }
+
+                    override fun afterHookedMethod(p: MethodHookParam) {
+                        try {
+                            if (cfg.folderOrder.isEmpty() && cfg.folderAppOrder.isEmpty()) return
+                            val res = p.result as? List<*> ?: return
+                            val r = processFolderList(res, folderCls, "${ref.cls}.${ref.name} result") ?: return
+                            if (r !== res) p.result = r
+                        } catch (t: Throwable) {
+                            Lg.e("folderOrder after error", t)
+                        }
+                    }
+                })
+                hooked++
+            } catch (t: Throwable) {
+                Lg.e("hook folder-list method $ref failed", t)
+            }
+        }
+        if (hooked > 0) {
+            synchronized(HookReport) { HookReport.ok += "FolderOrder(x$hooked)" }
+            Lg.i("folder order: hooked $hooked assembly methods")
+        } else {
+            synchronized(HookReport) { HookReport.failed += "FolderOrder(resolve)" }
+            Lg.e("folder order: no assembly method resolvable")
+        }
+    }
+
+    /**
+     * 处理一个候选列表：元素是 FolderModel 时，先按 folderAppOrder 重排各夹 apps，
+     * 再按 folderOrder 重排列表本身。返回处理后的列表（原地改成功时即原列表，
+     * 不可变时为新列表）；候选不是文件夹列表时返回 null。
+     */
+    private fun processFolderList(list: List<*>, folderCls: Class<*>, where: String): List<*>? {
+        val first = list.firstOrNull { it != null } ?: return null
+        if (!folderCls.isInstance(first)) return null
+        val c = cfg
+        // 夹内排序（组装点兜底：覆盖构造后才填充 apps 的情况）
+        if (c.folderAppOrder.isNotEmpty()) {
+            val f = idField
+            if (f != null) {
+                list.forEach { model ->
+                    if (model == null || !folderCls.isInstance(model)) return@forEach
+                    val id = runCatching { f.getInt(model) }.getOrNull() ?: return@forEach
+                    val order = c.folderAppOrder[id] ?: return@forEach
+                    appsListOf(model)?.let { sortAppsInPlace(it, order, id) }
+                }
+            }
+        }
+        if (c.folderOrder.isEmpty()) return list
+        val f = idField ?: run {
+            Lg.i("folder order: id field not calibrated yet, skip at $where")
+            return list
+        }
+        val rank = HashMap<Int, Int>()
+        c.folderOrder.forEachIndexed { i, id -> rank[id] = i }
+        val sorted = list.sortedWith(Comparator { a, b ->
+            val ra = if (a == null) Int.MAX_VALUE else rank[runCatching { f.getInt(a) }.getOrNull() ?: -1] ?: Int.MAX_VALUE
+            val rb = if (b == null) Int.MAX_VALUE else rank[runCatching { f.getInt(b) }.getOrNull() ?: -1] ?: Int.MAX_VALUE
+            ra.compareTo(rb)
+        })
+        if (sorted == list) return list
+        return try {
+            @Suppress("UNCHECKED_CAST")
+            val m = list as MutableList<Any?>
+            m.clear()
+            m.addAll(sorted)
+            Lg.i("folder order applied ($where): ${sorted.map { runCatching { f.getInt(it!!) }.getOrNull() }}")
+            list
+        } catch (t: Throwable) {
+            Lg.i("folder order: list immutable at $where, use copy")
+            ArrayList(sorted)
+        }
     }
 
     // ------------------------------------------------------------------ 从右侧滑入
