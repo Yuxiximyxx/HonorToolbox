@@ -170,7 +170,7 @@ data class SearchCfg(
     /** key → SCOPE_FOLLOW / ON / OFF */
     val scope: Map<String, Int> = emptyMap(),
     val hideTabs: Set<Long> = emptySet(),
-    /** 结果页只保留「本机」标签：去掉标签栏，默认显示本机结果 */
+    /** 结果页只保留「本机」标签：去掉标签栏，只显示本机结果 */
     val onlyLocal: Boolean = true,
     val engine: Int = SearchKeys.ENGINE_FOLLOW,
     val engineUrl: String = "",

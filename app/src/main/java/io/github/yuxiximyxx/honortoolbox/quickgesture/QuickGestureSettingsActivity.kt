@@ -89,6 +89,14 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * HomeActivity 只挂 ACTION_VIEW 深链入口、无 LAUNCHER
  * 入口，小乐真机反馈列表里找不到——手动输入就是给这类
  * 活动留的直达口。
+ *
+ * v1.11.10：目标拆左右两组——主页分「左侧目标 / 右侧
+ * 目标」两节，每节可选应用（走原两级页）或「AI 侧边栏」
+ * （一键直选，手势从哪侧滑就从哪侧呼出）；选应用的两级
+ * 页按当前编辑侧读写。偏好新增 left_*/right_* 键，旧
+ * mode/package/activity 键继续写（镜像左侧，供
+ * ConfigStore 的迁移回退与旧版读）。初始值统一走
+ * [ConfigStore.readMirrorConfig]，与 Provider 同源。
  */
 
 private const val PREFS_NAME = "quickgesture_settings"
@@ -96,6 +104,12 @@ private const val KEY_ENABLED = "enabled"
 private const val KEY_MODE = "mode"
 private const val KEY_PACKAGE = "package"
 private const val KEY_ACTIVITY = "activity"
+private const val KEY_LEFT_MODE = "left_mode"
+private const val KEY_LEFT_PACKAGE = "left_package"
+private const val KEY_LEFT_ACTIVITY = "left_activity"
+private const val KEY_RIGHT_MODE = "right_mode"
+private const val KEY_RIGHT_PACKAGE = "right_package"
+private const val KEY_RIGHT_ACTIVITY = "right_activity"
 
 private const val PAGE_HOME = "home"
 private const val PAGE_APPS = "apps"
@@ -164,17 +178,12 @@ internal fun QuickGestureScreen(onExit: () -> Unit, bottomInset: Dp = 0.dp) {
     // 子页：主页层级按返回 = 回「系统」页总览
     BackHandler(enabled = page == PAGE_HOME) { onExit() }
 
+    // 初始值与 Provider 同源（含旧单目标 → 左右同目标的迁移回退）
     var config by remember {
-        mutableStateOf(
-            GestureConfig(
-                enabled = prefs.getBoolean(KEY_ENABLED, false),
-                mode = prefs.getString(KEY_MODE, GestureConfig.MODE_APP)
-                    ?: GestureConfig.MODE_APP,
-                pkg = prefs.getString(KEY_PACKAGE, "") ?: "",
-                activity = prefs.getString(KEY_ACTIVITY, "") ?: "",
-            )
-        )
+        mutableStateOf(ConfigStore.readMirrorConfig(context))
     }
+    // 选应用两级页当前在编辑哪一侧（v1.11.10）
+    var editSide by remember { mutableStateOf(GestureConfig.SIDE_LEFT) }
     var syncError by remember { mutableStateOf<String?>(null) }
     // 通道状态行（v1.6.5）：最近一次保存的本地结果——文件与
     // Settings.Global 两条写通道各自动作如何，页面上直接可
@@ -198,9 +207,16 @@ internal fun QuickGestureScreen(onExit: () -> Unit, bottomInset: Dp = 0.dp) {
         config = next
         prefs.edit()
             .putBoolean(KEY_ENABLED, next.enabled)
-            .putString(KEY_MODE, next.mode)
-            .putString(KEY_PACKAGE, next.pkg)
-            .putString(KEY_ACTIVITY, next.activity)
+            // 旧单目标键镜像左侧目标（迁移回退与旧版读的口径）
+            .putString(KEY_MODE, next.left.mode)
+            .putString(KEY_PACKAGE, next.left.pkg)
+            .putString(KEY_ACTIVITY, next.left.activity)
+            .putString(KEY_LEFT_MODE, next.left.mode)
+            .putString(KEY_LEFT_PACKAGE, next.left.pkg)
+            .putString(KEY_LEFT_ACTIVITY, next.left.activity)
+            .putString(KEY_RIGHT_MODE, next.right.mode)
+            .putString(KEY_RIGHT_PACKAGE, next.right.pkg)
+            .putString(KEY_RIGHT_ACTIVITY, next.right.activity)
             .apply()
         scope.launch {
             val ok = withContext(Dispatchers.IO) {
@@ -262,7 +278,11 @@ internal fun QuickGestureScreen(onExit: () -> Unit, bottomInset: Dp = 0.dp) {
                 },
                 actions = {
                     RestartScopeAction(
-                        hosts = listOf("com.hihonor.servicecenter"),
+                        hosts = listOf(
+                            "com.hihonor.servicecenter",
+                            "com.hihonor.android.launcher",
+                            "com.hihonor.hndockbar",
+                        ),
                         label = "快服务",
                     )
                 },
@@ -276,7 +296,7 @@ internal fun QuickGestureScreen(onExit: () -> Unit, bottomInset: Dp = 0.dp) {
                 apps = appList,
                 query = appQuery,
                 onQueryChange = { appQuery = it },
-                selectedPkg = config.pkg,
+                selectedPkg = config.targetFor(editSide).pkg,
                 onPick = { entry ->
                     pendingPkg = entry.pkg
                     page = PAGE_ACTIVITIES
@@ -287,12 +307,15 @@ internal fun QuickGestureScreen(onExit: () -> Unit, bottomInset: Dp = 0.dp) {
                 bottomInset = bottomInset,
                 pkg = pendingPkg ?: "",
                 activities = activityList,
-                current = config,
+                current = config.targetFor(editSide),
                 onPickAppMode = {
                     val p = pendingPkg ?: return@ActivityListPage
                     persist(
-                        config.copy(
-                            mode = GestureConfig.MODE_APP, pkg = p, activity = "",
+                        config.withTarget(
+                            editSide,
+                            GestureTarget(
+                                mode = GestureConfig.MODE_APP, pkg = p, activity = "",
+                            ),
                         )
                     )
                     page = PAGE_HOME
@@ -300,20 +323,26 @@ internal fun QuickGestureScreen(onExit: () -> Unit, bottomInset: Dp = 0.dp) {
                 onPickActivity = { entry ->
                     val p = pendingPkg ?: return@ActivityListPage
                     persist(
-                        config.copy(
-                            mode = GestureConfig.MODE_ACTIVITY,
-                            pkg = p,
-                            activity = entry.name,
+                        config.withTarget(
+                            editSide,
+                            GestureTarget(
+                                mode = GestureConfig.MODE_ACTIVITY,
+                                pkg = p,
+                                activity = entry.name,
+                            ),
                         )
                     )
                     page = PAGE_HOME
                 },
                 onSaveManual = { p, a ->
                     persist(
-                        config.copy(
-                            mode = GestureConfig.MODE_ACTIVITY,
-                            pkg = p,
-                            activity = a,
+                        config.withTarget(
+                            editSide,
+                            GestureTarget(
+                                mode = GestureConfig.MODE_ACTIVITY,
+                                pkg = p,
+                                activity = a,
+                            ),
                         )
                     )
                     page = PAGE_HOME
@@ -329,9 +358,20 @@ internal fun QuickGestureScreen(onExit: () -> Unit, bottomInset: Dp = 0.dp) {
                 syncError = syncError,
                 channelLine = channelLine,
                 onEnabledChange = { persist(config.copy(enabled = it)) },
-                onPickTarget = { page = PAGE_APPS },
-                onClearTarget = {
-                    persist(config.copy(pkg = "", activity = ""))
+                onPickAppTarget = { side ->
+                    editSide = side
+                    page = PAGE_APPS
+                },
+                onPickSidebar = { side ->
+                    persist(
+                        config.withTarget(
+                            side,
+                            GestureTarget(mode = GestureConfig.MODE_SIDEBAR),
+                        )
+                    )
+                },
+                onClearTarget = { side ->
+                    persist(config.withTarget(side, GestureTarget()))
                 },
             )
         }
@@ -346,28 +386,10 @@ private fun HomePage(
     syncError: String?,
     channelLine: String?,
     onEnabledChange: (Boolean) -> Unit,
-    onPickTarget: () -> Unit,
-    onClearTarget: () -> Unit,
+    onPickAppTarget: (side: String) -> Unit,
+    onPickSidebar: (side: String) -> Unit,
+    onClearTarget: (side: String) -> Unit,
 ) {
-    val context = LocalContext.current
-    val targetLabel = remember(config.pkg) {
-        if (config.pkg.isEmpty()) {
-            null
-        } else {
-            try {
-                val ai = context.packageManager.getApplicationInfo(config.pkg, 0)
-                context.packageManager.getApplicationLabel(ai).toString()
-            } catch (t: Throwable) {
-                config.pkg
-            }
-        }
-    }
-    val targetIcon = if (config.pkg.isNotEmpty()) {
-        rememberAppIcon(config.pkg)
-    } else {
-        null
-    }
-
     Column(modifier = modifier) {
         Column(modifier = Modifier.padding(horizontal = 16.dp)) {
             SmallTitle(text = "改向")
@@ -381,50 +403,24 @@ private fun HomePage(
             }
 
             Spacer(Modifier.height(16.dp))
-            SmallTitle(text = "目标")
-            Card(modifier = Modifier.fillMaxWidth()) {
-                if (config.isConfigured) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (targetIcon != null) {
-                            Image(
-                                bitmap = targetIcon,
-                                contentDescription = null,
-                                modifier = Modifier.size(40.dp),
-                            )
-                            Spacer(Modifier.width(12.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(targetLabel ?: config.pkg, fontSize = 16.sp)
-                            Text(
-                                if (config.mode == GestureConfig.MODE_ACTIVITY) {
-                                    config.activity
-                                } else {
-                                    "打开应用（默认入口）"
-                                },
-                                fontSize = 13.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
-                    }
-                }
-                SuperArrow(
-                    title = "选择目标",
-                    summary = if (config.isConfigured) "换一个应用或 activity" else "未设置",
-                    onClick = onPickTarget,
-                )
-                if (config.isConfigured) {
-                    SuperArrow(
-                        title = "清除目标",
-                        summary = "清除后即使开着改向，手势也照常打开快服务",
-                        onClick = onClearTarget,
-                    )
-                }
-            }
+            TargetSection(
+                title = "左侧目标",
+                sideName = "左",
+                target = config.left,
+                onPickAppTarget = { onPickAppTarget(GestureConfig.SIDE_LEFT) },
+                onPickSidebar = { onPickSidebar(GestureConfig.SIDE_LEFT) },
+                onClearTarget = { onClearTarget(GestureConfig.SIDE_LEFT) },
+            )
+
+            Spacer(Modifier.height(16.dp))
+            TargetSection(
+                title = "右侧目标",
+                sideName = "右",
+                target = config.right,
+                onPickAppTarget = { onPickAppTarget(GestureConfig.SIDE_RIGHT) },
+                onPickSidebar = { onPickSidebar(GestureConfig.SIDE_RIGHT) },
+                onClearTarget = { onClearTarget(GestureConfig.SIDE_RIGHT) },
+            )
 
             if (syncError != null) {
                 Spacer(Modifier.height(12.dp))
@@ -449,8 +445,8 @@ private fun HomePage(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     "1. 在荣耀快服务里打开「荣耀快服务快捷手势」（快服务的设置 → 手势设置）。\n" +
-                        "2. 在 LSPosed 里给魔方勾选「荣耀快服务」作用域；然后回魔方首页，在「重启作用域」里点「强停快服务」让它生效。\n" +
-                        "3. 在这里打开改向开关、选好目标。改目标即时生效，不用重启。",
+                        "2. 在 LSPosed 里给魔方勾选「荣耀快服务」「智慧多窗」作用域；然后回魔方首页，在「重启作用域」里点「强停快服务」让它生效（侧别与侧边栏的 hook 分别在桌面与智慧多窗里，改完设置后也要重启对应作用域）。\n" +
+                        "3. 在这里打开改向开关、给左右两边各选好目标。改目标即时生效，不用重启。",
                     fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 )
@@ -463,6 +459,94 @@ private fun HomePage(
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
             )
             Spacer(Modifier.height(24.dp + bottomInset))
+        }
+    }
+}
+
+/** 单侧目标节：当前目标摘要 + 选应用 / AI 侧边栏 / 清除三行。 */
+@Composable
+private fun TargetSection(
+    title: String,
+    sideName: String,
+    target: GestureTarget,
+    onPickAppTarget: () -> Unit,
+    onPickSidebar: () -> Unit,
+    onClearTarget: () -> Unit,
+) {
+    val context = LocalContext.current
+    val isSidebar = target.mode == GestureConfig.MODE_SIDEBAR
+    val targetLabel = remember(target.pkg) {
+        if (target.pkg.isEmpty()) {
+            null
+        } else {
+            try {
+                val ai = context.packageManager.getApplicationInfo(target.pkg, 0)
+                context.packageManager.getApplicationLabel(ai).toString()
+            } catch (t: Throwable) {
+                target.pkg
+            }
+        }
+    }
+    val targetIcon = if (target.pkg.isNotEmpty() && !isSidebar) {
+        rememberAppIcon(target.pkg)
+    } else {
+        null
+    }
+
+    SmallTitle(text = title)
+    Card(modifier = Modifier.fillMaxWidth()) {
+        if (target.isConfigured) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (targetIcon != null) {
+                    Image(
+                        bitmap = targetIcon,
+                        contentDescription = null,
+                        modifier = Modifier.size(40.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        if (isSidebar) "AI 侧边栏" else (targetLabel ?: target.pkg),
+                        fontSize = 16.sp,
+                    )
+                    Text(
+                        when {
+                            isSidebar -> "从${sideName}侧呼出智慧多窗侧边栏"
+                            target.mode == GestureConfig.MODE_ACTIVITY -> target.activity
+                            else -> "打开应用（默认入口）"
+                        },
+                        fontSize = 13.sp,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                }
+            }
+        }
+        SuperArrow(
+            title = "选择应用",
+            summary = if (target.isConfigured && !isSidebar) {
+                "换一个应用或 activity"
+            } else {
+                "从已安装应用里选"
+            },
+            onClick = onPickAppTarget,
+        )
+        SuperArrow(
+            title = "AI 侧边栏",
+            summary = if (isSidebar) "当前选择" else "从${sideName}侧呼出智慧多窗侧边栏",
+            onClick = onPickSidebar,
+        )
+        if (target.isConfigured) {
+            SuperArrow(
+                title = "清除目标",
+                summary = "清除后这一侧即使开着改向，也照常打开快服务",
+                onClick = onClearTarget,
+            )
         }
     }
 }
@@ -558,7 +642,7 @@ private fun ActivityListPage(
     bottomInset: Dp = 0.dp,
     pkg: String,
     activities: List<ActivityEntry>?,
-    current: GestureConfig,
+    current: GestureTarget,
     onPickAppMode: () -> Unit,
     onPickActivity: (ActivityEntry) -> Unit,
     onSaveManual: (pkg: String, activity: String) -> Unit,

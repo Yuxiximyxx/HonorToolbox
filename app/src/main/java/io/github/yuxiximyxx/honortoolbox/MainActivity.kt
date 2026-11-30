@@ -127,7 +127,9 @@ import io.github.yuxiximyxx.honortoolbox.nighticon.NightIconController
 import io.github.yuxiximyxx.honortoolbox.nighticon.NightIconScreen
 import io.github.yuxiximyxx.honortoolbox.nighticon.NightIconStore
 import io.github.yuxiximyxx.honortoolbox.quickgesture.ConfigWriter
+import io.github.yuxiximyxx.honortoolbox.quickgesture.ConfigStore
 import io.github.yuxiximyxx.honortoolbox.quickgesture.GestureConfig
+import io.github.yuxiximyxx.honortoolbox.quickgesture.GestureTarget
 import io.github.yuxiximyxx.honortoolbox.lockpanel.LockPanelScreen
 import io.github.yuxiximyxx.honortoolbox.quickgesture.QuickGestureScreen
 import io.github.yuxiximyxx.honortoolbox.shadeclock.ShadeSettingsScreen
@@ -1565,16 +1567,17 @@ private data class ScopeGroup(val title: String, val hosts: List<ScopeHost>)
 
 /**
  * 分组与宿主全清单。数据源 = 清单里的 xposedscope 全量
- * 22 项去掉魔方自身（自身包名只是激活自检标记、不是任何
- * 功能的 hook 宿主，不列），其余 21 个宿主按功能分组；同一
+ * 23 项去掉魔方自身（自身包名只是激活自检标记、不是任何
+ * 功能的 hook 宿主，不列），其余 22 个宿主按功能分组；同一
  * 宿主被多个功能用时在各组里都列（药师同款做法）：
  * - 通知中心主题：systemui 本体 + launcher 只读探针
  *   （ShadeClockHook 的两个分发分支）；
  * - 锁屏：锁屏快捷面板（LockPanel，v1.9.0 合入）的
  *   systemui 本体；
- * - 手势与唤醒：快服务改向的 servicecenter + 长按唤醒的
- *   systemui 两个包名候选与 magicvoice/brain（后两者只在
- *   探针模式下装 hook、probeOnly 标记，页面不显示）；
+ * - 手势与唤醒：快服务改向的 servicecenter + AI 侧边栏
+ *   调出的 hndockbar（v1.11.10）+ 长按唤醒的 systemui
+ *   两个包名候选与 magicvoice/brain（后两者只在探针模式
+ *   下装 hook、probeOnly 标记，页面不显示）；
  * - 桌面：launcher（日夜图标 + 资源库增强 + 通知中心主题
  *   探针共用）+ 资源库的 hiboard/search；
  * - 耳机：Free4/XM4 的五个宿主（systemui 内的状态栏图标/
@@ -1604,6 +1607,7 @@ private val SCOPE_GROUPS: List<ScopeGroup> = listOf(
         "手势与唤醒",
         listOf(
             ScopeHost("com.hihonor.servicecenter", "快服务手势改向"),
+            ScopeHost("com.hihonor.hndockbar", "快服务手势改向 · AI 侧边栏"),
             ScopeHost("com.android.systemui", "长按导航条唤醒"),
             ScopeHost("com.hihonor.systemui", "长按导航条唤醒"),
             ScopeHost("com.hihonor.magicvoice", "长按导航条唤醒 · 仅探针模式", probeOnly = true),
@@ -2348,19 +2352,23 @@ private data class HomeState(
 
 private fun loadHomeState(context: Context): HomeState {
     val features = ToolboxStore.readFeatureStates(context)
-    val qgPrefs = context.getSharedPreferences("quickgesture_settings", Context.MODE_PRIVATE)
-    val qgEnabled = qgPrefs.getBoolean("enabled", false)
-    val qgPkg = qgPrefs.getString("package", "") ?: ""
-    val qgSummary = if (qgPkg.isEmpty()) {
+    // v1.11.10：目标左右分设后，摘要按两侧拼（与设置页同源读镜像配置）
+    val qgConfig = ConfigStore.readMirrorConfig(context)
+    val qgEnabled = qgConfig.enabled
+    fun qgTargetText(t: GestureTarget): String = when {
+        !t.isConfigured -> "未设置"
+        t.mode == GestureConfig.MODE_SIDEBAR -> "AI 侧边栏"
+        else -> try {
+            val ai = context.packageManager.getApplicationInfo(t.pkg, 0)
+            context.packageManager.getApplicationLabel(ai).toString()
+        } catch (e: Throwable) {
+            t.pkg
+        }
+    }
+    val qgSummary = if (!qgConfig.isConfigured) {
         "把底角斜滑手势改成打开自选应用"
     } else {
-        val label = try {
-            val ai = context.packageManager.getApplicationInfo(qgPkg, 0)
-            context.packageManager.getApplicationLabel(ai).toString()
-        } catch (t: Throwable) {
-            qgPkg
-        }
-        "当前目标：$label"
+        "左：${qgTargetText(qgConfig.left)} · 右：${qgTargetText(qgConfig.right)}"
     }
     val niPrefs = context.getSharedPreferences("nighticon_settings", Context.MODE_PRIVATE)
     val lpPrefs = context.getSharedPreferences("lockpanel_settings", Context.MODE_PRIVATE)
@@ -2374,15 +2382,10 @@ private fun loadHomeState(context: Context): HomeState {
     )
 }
 
-/** 写手势改向开关：改镜像偏好 + 落盘文件（保留已选目标）。 */
+/** 写手势改向开关：改镜像偏好 + 落盘文件（保留已选的左右目标）。 */
 private fun writeQuickgestureEnabled(context: Context, enabled: Boolean): Boolean {
     val prefs = context.getSharedPreferences("quickgesture_settings", Context.MODE_PRIVATE)
-    val current = GestureConfig(
-        enabled = prefs.getBoolean("enabled", false),
-        mode = prefs.getString("mode", GestureConfig.MODE_APP) ?: GestureConfig.MODE_APP,
-        pkg = prefs.getString("package", "") ?: "",
-        activity = prefs.getString("activity", "") ?: "",
-    )
+    val current = ConfigStore.readMirrorConfig(context)
     val next = current.copy(enabled = enabled)
     prefs.edit().putBoolean("enabled", enabled).apply()
     return ConfigWriter.writeConfig(context, next)

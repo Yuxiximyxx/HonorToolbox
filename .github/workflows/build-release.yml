@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.9-release.apk
+          cp "$SRC" dist/MagicCube-1.11.10-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.9-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.10-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,18 +66,18 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.9
-          name: 魔方 MagicCube 1.11.9
+          tag_name: v1.11.10
+          name: 魔方 MagicCube 1.11.10
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.9
+            ## 魔方 MagicCube 1.11.10
 
             ### 本版变化
 
-            **修复荣耀搜索结果页冻结**：「只看本机结果」旧实现会把顶部标签裁到只剩本机并折叠整行标签栏，与新版荣耀搜索的本机页冲突，搜索后结果显示不全且无法滑动。现改名「默认显示本机」：只把默认选中切到本机，标签与全部结果页保留，可手动切换到综合、网页等。
+            **快服务手势改向：左右分设目标 + AI 侧边栏**：底角斜滑改向的目标拆成左侧、右侧两组分别设置（侧别由桌面进程按手势起始点判定），每侧可选一个应用，或选「AI 侧边栏」——从哪侧滑就从哪侧呼出智慧多窗侧边栏。旧配置自动迁移为左右同目标。需在 LSPosed 里新勾「智慧多窗」作用域。
 
-            **快服务手势改向加震动反馈**：斜滑改向成功、拉起目标应用时补一次系统触感短震，跟随系统的触感反馈开关（关则不震）；放行走原快服务页时不震。
+            **「只看本机结果」恢复无标签形态（轻量实现）**：按反馈改回隐藏顶部标签、只显示本机结果；标签行改走轻量隐藏（仅置 GONE），不再用旧版会把结果页弄坏的折叠做法，结果完整可滑动。
 
-            **图标构图修正**：底图改为预合成——原稿边缘深蓝打底、原稿缩小居中压平，桌面上不再被启动器放大裁切，恢复原稿构图。
+            注：快服务手势改向的设置页右上角重启按钮现会一并重启快服务、桌面与智慧多窗三个作用域。
 
           files: dist/*.apk

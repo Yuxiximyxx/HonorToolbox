@@ -20,9 +20,16 @@ import java.io.File
  *
  * config.txt 格式（键值行，一行一键）：
  *   enabled=1            总开关（1=开、0=关；缺失按关）
- *   mode=app             app=打开应用默认入口 / activity=打开指定 activity
- *   package=<包名>       目标应用包名（空=未配置）
- *   activity=<类全名>    mode=activity 时的目标组件类名
+ *   mode=app             旧单目标键（v1.11.10 起镜像左侧目标，供旧版读）
+ *   package=<包名>       同上（左侧目标包名）
+ *   activity=<类全名>    同上（左侧目标组件类名）
+ *   left_mode / left_package / left_activity     左侧目标（v1.11.10 新增）
+ *   right_mode / right_package / right_activity  右侧目标（v1.11.10 新增）
+ * mode 取值：app=打开应用默认入口 / activity=打开指定 activity /
+ * sidebar=呼出 AI 侧边栏（智慧多窗，无包名/类名）。
+ * 迁移口径：解析时某侧三个键全缺 → 该侧沿用旧单目标键
+ * （mode/package/activity），故旧配置读进来即左右同目标、
+ * 行为与升级前一致；写出时新旧键一并写全。
  *
  * 副本收敛（与 HonorShadeClock 戳记同口径）：设置 App 经
  * MediaStore 写文件，卸载重装后旧文件不归新安装所有，新写入
@@ -107,19 +114,46 @@ import java.io.File
  * 同步改记异常全文（类名+message），不再只记类名，
  * 为下一轮取证留证据。缓存只存配置本身。
  */
-data class GestureConfig(
-    val enabled: Boolean = false,
-    val mode: String = MODE_APP,
+/** 单侧改向目标（v1.11.10 起左右分设）。 */
+data class GestureTarget(
+    val mode: String = GestureConfig.MODE_APP,
     val pkg: String = "",
     val activity: String = "",
 ) {
-    /** 目标是否已配置到可执行改向的程度。 */
+    /** 目标是否已配置到可执行改向的程度（侧边栏目标无需包名/类名）。 */
     val isConfigured: Boolean
-        get() = pkg.isNotEmpty() && (mode == MODE_APP || activity.isNotEmpty())
+        get() = mode == GestureConfig.MODE_SIDEBAR ||
+            (pkg.isNotEmpty() &&
+                (mode == GestureConfig.MODE_APP || activity.isNotEmpty()))
+}
+
+data class GestureConfig(
+    val enabled: Boolean = false,
+    val left: GestureTarget = GestureTarget(),
+    val right: GestureTarget = GestureTarget(),
+) {
+    /** 兼容旧调用点（安装自检/预热日志）：旧单目标字段映射到左侧目标。 */
+    val mode: String get() = left.mode
+    val pkg: String get() = left.pkg
+    val activity: String get() = left.activity
+
+    /** 任一侧已配置即视为已配置（决策点再按侧别细分判定）。 */
+    val isConfigured: Boolean
+        get() = left.isConfigured || right.isConfigured
+
+    /** 按侧别取目标；side 不是 right 时一律左侧（无侧别 extra 的回退口径）。 */
+    fun targetFor(side: String?): GestureTarget =
+        if (side == SIDE_RIGHT) right else left
+
+    fun withTarget(side: String, target: GestureTarget): GestureConfig =
+        if (side == SIDE_RIGHT) copy(right = target) else copy(left = target)
 
     companion object {
         const val MODE_APP = "app"
         const val MODE_ACTIVITY = "activity"
+        const val MODE_SIDEBAR = "sidebar"
+        const val SIDE_LEFT = "left"
+        const val SIDE_RIGHT = "right"
     }
 }
 
@@ -136,15 +170,30 @@ object ConfigStore {
 
     fun format(config: GestureConfig): String =
         "enabled=${if (config.enabled) 1 else 0}\n" +
-            "mode=${config.mode}\n" +
-            "package=${config.pkg}\n" +
-            "activity=${config.activity}\n"
+            // 旧单目标键镜像左侧目标：旧版 hook 读新文件仍按左侧改向
+            "mode=${config.left.mode}\n" +
+            "package=${config.left.pkg}\n" +
+            "activity=${config.left.activity}\n" +
+            "left_mode=${config.left.mode}\n" +
+            "left_package=${config.left.pkg}\n" +
+            "left_activity=${config.left.activity}\n" +
+            "right_mode=${config.right.mode}\n" +
+            "right_package=${config.right.pkg}\n" +
+            "right_activity=${config.right.activity}\n"
+
+    /** mode 字段解析：activity/sidebar 原样，其余一律 app。 */
+    private fun parseMode(value: String): String = when (value) {
+        GestureConfig.MODE_ACTIVITY -> GestureConfig.MODE_ACTIVITY
+        GestureConfig.MODE_SIDEBAR -> GestureConfig.MODE_SIDEBAR
+        else -> GestureConfig.MODE_APP
+    }
 
     fun parse(text: String): GestureConfig {
         var enabled = false
-        var mode = GestureConfig.MODE_APP
-        var pkg = ""
-        var activity = ""
+        var legacyMode = GestureConfig.MODE_APP
+        var legacyPkg = ""
+        var legacyActivity = ""
+        val sideVals = HashMap<String, String>()
         for (rawLine in text.split('\n')) {
             val line = rawLine.trim()
             val eq = line.indexOf('=')
@@ -153,16 +202,35 @@ object ConfigStore {
             val value = line.substring(eq + 1).trim()
             when (key) {
                 "enabled" -> enabled = value == "1" || value.equals("true", true)
-                "mode" -> mode = if (value == GestureConfig.MODE_ACTIVITY) {
-                    GestureConfig.MODE_ACTIVITY
-                } else {
-                    GestureConfig.MODE_APP
-                }
-                "package" -> pkg = value
-                "activity" -> activity = value
+                "mode" -> legacyMode = parseMode(value)
+                "package" -> legacyPkg = value
+                "activity" -> legacyActivity = value
+                "left_mode", "left_package", "left_activity",
+                "right_mode", "right_package", "right_activity",
+                -> sideVals[key] = value
             }
         }
-        return GestureConfig(enabled, mode, pkg, activity)
+        // 迁移口径：某侧三个键全缺 → 该侧沿用旧单目标；
+        // 部分缺时缺的键也回退旧单目标对应键（写出侧恒写全，
+        // 部分缺只可能来自手工改文件，宽容处理）。
+        fun sideTarget(side: String): GestureTarget {
+            val m = sideVals["${side}_mode"]
+            val p = sideVals["${side}_package"]
+            val a = sideVals["${side}_activity"]
+            if (m == null && p == null && a == null) {
+                return GestureTarget(legacyMode, legacyPkg, legacyActivity)
+            }
+            return GestureTarget(
+                mode = m?.let { parseMode(it) } ?: legacyMode,
+                pkg = p ?: legacyPkg,
+                activity = a ?: legacyActivity,
+            )
+        }
+        return GestureConfig(
+            enabled = enabled,
+            left = sideTarget(GestureConfig.SIDE_LEFT),
+            right = sideTarget(GestureConfig.SIDE_RIGHT),
+        )
     }
 
     /** Settings.Global 通道键名（honortoolbox_ 前缀，本功能专用）。 */
@@ -188,12 +256,37 @@ object ConfigStore {
      */
     fun readMirrorConfig(context: Context): GestureConfig {
         val prefs = context.getSharedPreferences(SETTINGS_PREFS_NAME, Context.MODE_PRIVATE)
+        val legacyMode = parseMode(
+            prefs.getString("mode", GestureConfig.MODE_APP) ?: GestureConfig.MODE_APP
+        )
+        val legacyPkg = prefs.getString("package", "") ?: ""
+        val legacyActivity = prefs.getString("activity", "") ?: ""
+        // 迁移口径与 parse 一致：某侧键全缺 → 沿用旧单目标键。
+        fun sideTarget(side: String): GestureTarget {
+            val mk = "${side}_mode"
+            val pk = "${side}_package"
+            val ak = "${side}_activity"
+            if (!prefs.contains(mk) && !prefs.contains(pk) && !prefs.contains(ak)) {
+                return GestureTarget(legacyMode, legacyPkg, legacyActivity)
+            }
+            return GestureTarget(
+                mode = if (prefs.contains(mk)) {
+                    parseMode(prefs.getString(mk, GestureConfig.MODE_APP) ?: GestureConfig.MODE_APP)
+                } else {
+                    legacyMode
+                },
+                pkg = if (prefs.contains(pk)) prefs.getString(pk, "") ?: "" else legacyPkg,
+                activity = if (prefs.contains(ak)) {
+                    prefs.getString(ak, "") ?: ""
+                } else {
+                    legacyActivity
+                },
+            )
+        }
         return GestureConfig(
             enabled = prefs.getBoolean("enabled", false),
-            mode = prefs.getString("mode", GestureConfig.MODE_APP)
-                ?: GestureConfig.MODE_APP,
-            pkg = prefs.getString("package", "") ?: "",
-            activity = prefs.getString("activity", "") ?: "",
+            left = sideTarget(GestureConfig.SIDE_LEFT),
+            right = sideTarget(GestureConfig.SIDE_RIGHT),
         )
     }
 

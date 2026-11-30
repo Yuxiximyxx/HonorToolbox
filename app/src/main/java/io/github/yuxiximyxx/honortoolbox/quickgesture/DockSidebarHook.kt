@@ -1,0 +1,146 @@
+package io.github.yuxiximyxx.honortoolbox.quickgesture
+
+import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import de.robv.android.xposed.XC_MethodHook
+import de.robv.android.xposed.XposedHelpers
+import de.robv.android.xposed.callbacks.XC_LoadPackage
+import io.github.yuxiximyxx.honortoolbox.BuildConfig
+
+/**
+ * AI 侧边栏调出（v1.11.10，接法 B）：在智慧多窗
+ * com.hihonor.hndockbar 进程内抓宿主自家的 DockBinder
+ * 实例并注册模块广播接收器；快服务决策点发广播（异步
+ * 投递、无任何同步跨进程调用）后，这里调宿主自家 AIDL
+ * 实现 connect(side) 呼出侧边栏。
+ *
+ * jadx 定案（hndockbar 17.26.9.321）：
+ * - 显示入口是 IDockAidlInterface.connect(int)：DockBinder
+ *   .connectDock 里 1=左（setRightCallOut(false)）、2=右
+ *   （setRightCallOut(true)），随后走 FloatWindowCreate
+ *   Operation 全套宿主显示逻辑（含隐私弹窗、悬浮窗权限
+ *   检查、同侧重复呼出直接返回）；connectWithBundle 按
+ *   rect.left 与屏宽/2 的比较映射 1/2，互为印证。竖直
+ *   位置不由该 API 决定（宿主内部状态，与系统自身手势
+ *   呼出的落点一致），无需写任何锚点存储。
+ * - 外部接法 A 不成立：DockMainService 虽 exported，但
+ *   被权限 com.hihonor.hndockbar.permission.START_DOCKMAIN
+ *   （protectionLevel=signatureOrSystem）把门；进程内另
+ *   有调试广播 com.hihonor.hndockbar.action.START_DOCK，
+ *   其接收器要求发送方持有权限 …permission.START_DOCK
+ *   ——该权限未在本包清单定义（只有 uses-permission），
+ *   且调试路径根本不设侧别（不调 setRightCallOut）。
+ * - DockBinder 在 DockMainService.onCreate 里构造
+ *   （mDockBinder = new DockBinder(...)），构造器 hook
+ *   即可稳定抓到实例；接收器在同 onCreate 后注册。
+ *
+ * 接收器注册口径：宿主 targetSdk 36，运行时接收器必须
+ * 带 flags；发送方是快服务进程（异 uid），用
+ * RECEIVER_EXPORTED(2)，与宿主自家接收器的注册一致。
+ * 广播只带侧别字符串，任何应用都能伪造发送——最坏效
+ * 果是侧边栏被呼出一次，无敏感面，可接受。
+ * 全部异常吞掉，只写 [QuickGesture] diag。
+ */
+object DockSidebarHook {
+
+    private const val TARGET_PACKAGE = "com.hihonor.hndockbar"
+    private const val DOCK_BINDER = "com.hihonor.hndockbar.aidl.DockBinder"
+    private const val DOCK_MAIN_SERVICE = "com.hihonor.hndockbar.DockMainService"
+    private const val DOCK_VIEW_MODEL = "com.hihonor.hndockbar.dock.DockViewModel"
+    private const val POWER_KIT_SERVICE =
+        "com.hihonor.hndockbar.dock.notify.PowerKitService"
+
+    @Volatile
+    private var dockBinder: Any? = null
+
+    @Volatile
+    private var receiverRegistered = false
+
+    private val receiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            try {
+                val side = intent?.getStringExtra(QuickGestureHook.SIDEBAR_EXTRA_SIDE)
+                val code = if (side == GestureConfig.SIDE_RIGHT) 2 else 1
+                val binder = dockBinder
+                if (binder == null) {
+                    QuickGestureHook.diag(
+                        "sidebar: show requested side=$side but " +
+                            "DockBinder not captured yet -> drop"
+                    )
+                    return
+                }
+                XposedHelpers.callMethod(binder, "connect", code)
+                QuickGestureHook.diag(
+                    "sidebar: connect($code) invoked (side=${side ?: "left"})"
+                )
+            } catch (t: Throwable) {
+                QuickGestureHook.diag(
+                    "sidebar: onReceive error: ${t.javaClass.name}: ${t.message}"
+                )
+            }
+        }
+    }
+
+    fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
+        if (lpparam.packageName != TARGET_PACKAGE) return
+        val cl = lpparam.classLoader
+        try {
+            val viewModelCls = XposedHelpers.findClass(DOCK_VIEW_MODEL, cl)
+            val powerKitCls = XposedHelpers.findClass(POWER_KIT_SERVICE, cl)
+            XposedHelpers.findAndHookConstructor(
+                DOCK_BINDER, cl, viewModelCls, Context::class.java, powerKitCls,
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        dockBinder = param.thisObject
+                        QuickGestureHook.diag("sidebar: DockBinder captured")
+                    }
+                },
+            )
+        } catch (t: Throwable) {
+            QuickGestureHook.diag(
+                "sidebar: DockBinder ctor hook FAILED: " +
+                    "${t.javaClass.name}: ${t.message}"
+            )
+        }
+        try {
+            XposedHelpers.findAndHookMethod(
+                DOCK_MAIN_SERVICE, cl, "onCreate",
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        try {
+                            if (receiverRegistered) return
+                            val service = param.thisObject as? Service ?: return
+                            val appCtx = service.applicationContext ?: return
+                            val filter = IntentFilter(QuickGestureHook.SIDEBAR_ACTION)
+                            appCtx.registerReceiver(
+                                receiver, filter, null, null,
+                                Context.RECEIVER_EXPORTED,
+                            )
+                            receiverRegistered = true
+                            QuickGestureHook.diag(
+                                "sidebar: show receiver registered in $TARGET_PACKAGE"
+                            )
+                        } catch (t: Throwable) {
+                            QuickGestureHook.diag(
+                                "sidebar: register receiver FAILED: " +
+                                    "${t.javaClass.name}: ${t.message}"
+                            )
+                        }
+                    }
+                },
+            )
+        } catch (t: Throwable) {
+            QuickGestureHook.diag(
+                "sidebar: DockMainService.onCreate hook FAILED: " +
+                    "${t.javaClass.name}: ${t.message}"
+            )
+        }
+        QuickGestureHook.diag(
+            "sidebar: hooks installed in $TARGET_PACKAGE " +
+                "(module ${BuildConfig.VERSION_NAME})"
+        )
+    }
+}

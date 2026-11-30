@@ -12,6 +12,9 @@
         <item>com.hihonor.magicvoice</item>
         <item>com.hihonor.brain</item>
         <item>com.hihonor.servicecenter</item>
+        <!-- AI 侧边栏调出（v1.11.10）：智慧多窗进程内抓
+             DockBinder，等快服务改向决策点的广播呼出侧边栏 -->
+        <item>com.hihonor.hndockbar</item>
         <item>com.hihonor.android.launcher</item>
         <!-- 资源库增强（LibraryPlus 合入，v1.3.0）：资源库与荣耀搜索；
              应用别名（SearchAlias 合入，v1.11.7）与资源库增强共用

@@ -15,7 +15,9 @@ import io.github.yuxiximyxx.honortoolbox.magicxm4.hook.MagicXm4Hook
 import io.github.yuxiximyxx.honortoolbox.navwake.NavWakeHook
 import io.github.yuxiximyxx.honortoolbox.nighticon.NightIconHook
 import io.github.yuxiximyxx.honortoolbox.palmpurify.PalmPurifyHook
+import io.github.yuxiximyxx.honortoolbox.quickgesture.DockSidebarHook
 import io.github.yuxiximyxx.honortoolbox.quickgesture.QuickGestureHook
+import io.github.yuxiximyxx.honortoolbox.quickgesture.QuickGestureSideHook
 import io.github.yuxiximyxx.honortoolbox.searchalias.SearchAliasHook
 import io.github.yuxiximyxx.honortoolbox.shadeclock.ShadeClockHook
 import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassHook
@@ -37,6 +39,12 @@ import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassHook
  *   （NightIcon，自带总开关在它自己的配置里，默认关）；
  * - com.hihonor.servicecenter：快服务手势改向
  *   （QuickGesture，自带总开关在它自己的配置里，默认关）；
+ * - com.hihonor.android.launcher（同分支追加，v1.11.10）：
+ *   手势改向的侧别截获（QuickGestureSideHook，给拉起快
+ *   服务的 Intent 塞 mc_side，无自有开关、只记 diag）；
+ * - com.hihonor.hndockbar（v1.11.10 新增）：AI 侧边栏
+ *   调出（DockSidebarHook，进程内抓 DockBinder + 注册
+ *   模块广播接收器，等快服务决策点的广播，无自有开关）；
  * - com.hihonor.android.launcher / com.hihonor.hiboard /
  *   com.hihonor.search：资源库增强（LibraryPlus，v1.3.0 合入；
  *   启动器分支与 ShadeClock 探针、NightIcon 并行安装）。
@@ -145,6 +153,18 @@ class ToolboxHook : IXposedHookLoadPackage, IXposedHookInitPackageResources {
                 // 判断与主进程判断，配置无总开关、各项默认关/跟随，
                 // 不经 FeatureGate（落盘语义与独立版一致）。
                 LibraryPlusHook().handleLoadPackage(lpparam)
+                // 快服务手势改向的侧别截获（v1.11.10）：给拉起
+                // 快服务的手势 Intent 塞 mc_side 左右标记，无
+                // 自有开关、只采集触摸起点与打标，见
+                // QuickGestureSideHook。
+                QuickGestureSideHook.install(lpparam)
+            }
+            "com.hihonor.hndockbar" -> {
+                // AI 侧边栏调出（v1.11.10）：进程内抓宿主
+                // DockBinder + 注册模块广播接收器，等快服务
+                // 决策点广播后调宿主自家 connect(侧别)，见
+                // DockSidebarHook（接法 B 的 jadx 定案）。
+                DockSidebarHook.install(lpparam)
             }
             "com.hihonor.hiboard",
             "com.hihonor.search" -> {

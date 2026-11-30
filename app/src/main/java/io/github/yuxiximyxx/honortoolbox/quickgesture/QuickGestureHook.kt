@@ -83,6 +83,18 @@ import java.io.File
  * 发出）时补一次系统触感短震（EFFECT_CLICK），跟随系统
  * Settings.System.HAPTIC_FEEDBACK_ENABLED（缺省视为开、
  * 关则不震），不加模块侧开关；放行原快服务页时不震。
+ *
+ * 左右分设 + AI 侧边栏目标（v1.11.10）：目标按滑动侧
+ * 分左右两组（配置见 ConfigStore 类注的迁移口径）。
+ * 侧别不在快服务链路里（Intent extras / AIDL 触摸流 /
+ * Provider 三路定案均无）——由桌面进程的
+ * [QuickGestureSideHook] 按手势起始触摸点给 Intent 塞
+ * [EXTRA_SIDE]；无 extra 时回退左侧目标并记日志。
+ * 目标 mode=sidebar 时不拉应用，改向智慧多窗进程内的
+ * [DockSidebarHook] 发一条异步广播，由它在进程内调
+ * 宿主自家 AIDL 实现 connect(左=1/右=2) 呼出侧边栏
+ * （jadx 定案：导出服务被 signatureOrSystem 权限把
+ * 门、调试广播路径不设侧别，故走进程内接法 B）。
  * 诊断写 /sdcard/Download/HonorToolbox/quickgesture.log
  * （v1.6.2 起的主落点；旧路径 /sdcard/Download/
  * quickgesture_probe.log 继续双写）+ LSPosed 日志，前缀
@@ -98,6 +110,19 @@ class QuickGestureHook : IXposedHookLoadPackage {
             "com.hihonor.servicecardcenter.activity.LauncherActivity"
         private const val FROM_TAG_KEY = "from_tag"
         private const val FROM_TAG_GESTURE = "LauncherScroll"
+
+        /**
+         * 侧别 extra 键（v1.11.10）：桌面进程的
+         * [QuickGestureSideHook] 在拉起快服务的 Intent 上塞
+         * left/right，本类决策点读它分左右目标。
+         */
+        const val EXTRA_SIDE = "mc_side"
+
+        /** AI 侧边栏调出广播（v1.11.10，接法 B）：发往智慧多窗进程内的 [DockSidebarHook] 接收器。 */
+        const val SIDEBAR_ACTION =
+            "io.github.yuxiximyxx.honortoolbox.action.SHOW_SIDEBAR"
+        const val SIDEBAR_PACKAGE = "com.hihonor.hndockbar"
+        const val SIDEBAR_EXTRA_SIDE = "side"
         private val LOG_FILE = File("/sdcard/Download/quickgesture_probe.log")
 
         /** 决策点有界重试环预算（v1.10.1）：远低于 5s ANR 线。 */
@@ -268,6 +293,7 @@ class QuickGestureHook : IXposedHookLoadPackage {
                     "config at install: enabled=${atInstall.enabled} " +
                         "mode=${atInstall.mode} pkg=${atInstall.pkg} " +
                         "act=${atInstall.activity} " +
+                        "left=${atInstall.left.mode} right=${atInstall.right.mode} " +
                         "(source=${ConfigStore.lastReadSource})"
                 }
             )
@@ -466,28 +492,50 @@ class QuickGestureHook : IXposedHookLoadPackage {
             )
             return false
         }
-        if (!config.isConfigured) {
+        // v1.11.10：按侧别选目标。侧别由桌面进程给手势
+        // Intent 塞的 mc_side extra 带来；无 extra / 值非法
+        // 时回退左侧目标并记日志（迁移配置左右相同，老
+        // 行为不变）。侧别判定行每次手势都记，真机首验
+        // 对照左右各滑一次即可核对信号对不对。
+        val sideRaw = try {
+            intent?.getStringExtra(EXTRA_SIDE)
+        } catch (t: Throwable) {
+            null
+        }
+        val sideKnown = sideRaw == GestureConfig.SIDE_LEFT ||
+            sideRaw == GestureConfig.SIDE_RIGHT
+        val side = if (sideKnown) sideRaw else null
+        diag(
+            "$source side=${side ?: "unknown->left"}" +
+                if (sideKnown) "" else " (mc_side=$sideRaw)"
+        )
+        val target = config.targetFor(side)
+        if (!target.isConfigured) {
             diag(
-                "$source HIT gesture, target not configured " +
-                    "(mode=${config.mode} pkg=${config.pkg}, " +
+                "$source HIT gesture, ${side ?: GestureConfig.SIDE_LEFT} " +
+                    "target not configured " +
+                    "(mode=${target.mode} pkg=${target.pkg}, " +
                     "source=${ConfigStore.lastReadSource}) -> PASS"
             )
             return false
         }
-        val target = buildTargetIntent(activity, config)
-        if (target == null) {
+        if (target.mode == GestureConfig.MODE_SIDEBAR) {
+            return trySidebarRedirect(activity, side, source)
+        }
+        val targetIntent = buildTargetIntent(activity, target)
+        if (targetIntent == null) {
             diag(
                 "$source HIT gesture, target intent build failed " +
-                    "(mode=${config.mode} pkg=${config.pkg} act=${config.activity}) -> PASS"
+                    "(mode=${target.mode} pkg=${target.pkg} act=${target.activity}) -> PASS"
             )
             return false
         }
         return try {
-            activity.startActivity(target)
+            activity.startActivity(targetIntent)
             buzzOnRedirect(activity, source)
             diag(
                 "$source REDIRECT ok: from_tag=$fromTag -> " +
-                    "${target.component?.flattenToString()} (mode=${config.mode})"
+                    "${targetIntent.component?.flattenToString()} (mode=${target.mode})"
             )
             try {
                 activity.finish()
@@ -498,7 +546,52 @@ class QuickGestureHook : IXposedHookLoadPackage {
         } catch (t: Throwable) {
             diag(
                 "$source REDIRECT failed: ${t.javaClass.name}: ${t.message} " +
-                    "(target=${target.component?.flattenToString()}) -> PASS"
+                    "(target=${targetIntent.component?.flattenToString()}) -> PASS"
+            )
+            false
+        }
+    }
+
+    /**
+     * AI 侧边栏改向（v1.11.10）：向智慧多窗进程内的
+     * [DockSidebarHook] 接收器发一条显式广播（载荷 =
+     * 手势侧别），由它在进程内调宿主自家 connect(左=1/
+     * 右=2)。广播是异步投递：发出即视为改向已成（震动、
+     * finish 与应用改向同口径）；对侧是否真的呼出看
+     * hndockbar 侧 diag 的 connect 行。发送本身抛异常
+     * 才算失败、放行原快服务。
+     */
+    private fun trySidebarRedirect(
+        activity: Activity,
+        side: String?,
+        source: String,
+    ): Boolean {
+        val effectiveSide = if (side == GestureConfig.SIDE_RIGHT) {
+            GestureConfig.SIDE_RIGHT
+        } else {
+            GestureConfig.SIDE_LEFT
+        }
+        return try {
+            val broadcast = Intent(SIDEBAR_ACTION).apply {
+                setPackage(SIDEBAR_PACKAGE)
+                putExtra(SIDEBAR_EXTRA_SIDE, effectiveSide)
+            }
+            activity.sendBroadcast(broadcast)
+            buzzOnRedirect(activity, source)
+            diag(
+                "$source REDIRECT ok: -> AI sidebar " +
+                    "(side=$effectiveSide, broadcast sent)"
+            )
+            try {
+                activity.finish()
+            } catch (t: Throwable) {
+                diag("$source finish failed: ${t.javaClass.name}: ${t.message}")
+            }
+            true
+        } catch (t: Throwable) {
+            diag(
+                "$source REDIRECT sidebar failed: " +
+                    "${t.javaClass.name}: ${t.message} -> PASS"
             )
             false
         }
@@ -541,31 +634,31 @@ class QuickGestureHook : IXposedHookLoadPackage {
         }
     }
 
-    /** 按配置构造目标 Intent（都带 FLAG_ACTIVITY_NEW_TASK）。 */
-    private fun buildTargetIntent(activity: Activity, config: GestureConfig): Intent? {
+    /** 按单侧目标构造 Intent（都带 FLAG_ACTIVITY_NEW_TASK）。 */
+    private fun buildTargetIntent(activity: Activity, target: GestureTarget): Intent? {
         return try {
-            when (config.mode) {
+            when (target.mode) {
                 GestureConfig.MODE_ACTIVITY -> {
-                    val cls = if (config.activity.startsWith(".")) {
-                        config.pkg + config.activity
+                    val cls = if (target.activity.startsWith(".")) {
+                        target.pkg + target.activity
                     } else {
-                        config.activity
+                        target.activity
                     }
                     Intent().apply {
-                        component = ComponentName(config.pkg, cls)
+                        component = ComponentName(target.pkg, cls)
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                 }
                 else -> {
                     val pm = activity.packageManager
-                    val launch = pm.getLaunchIntentForPackage(config.pkg)
+                    val launch = pm.getLaunchIntentForPackage(target.pkg)
                     if (launch != null) {
                         launch.apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
                     } else {
                         // 兜底：按 MAIN+LAUNCHER 查询该包的入口组件
                         val query = Intent(Intent.ACTION_MAIN).apply {
                             addCategory(Intent.CATEGORY_LAUNCHER)
-                            setPackage(config.pkg)
+                            setPackage(target.pkg)
                         }
                         val resolved = pm.queryIntentActivities(query, 0)
                         val first = resolved.firstOrNull()
@@ -574,7 +667,7 @@ class QuickGestureHook : IXposedHookLoadPackage {
                         } else {
                             Intent().apply {
                                 component = ComponentName(
-                                    config.pkg, first.activityInfo.name,
+                                    target.pkg, first.activityInfo.name,
                                 )
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             }
