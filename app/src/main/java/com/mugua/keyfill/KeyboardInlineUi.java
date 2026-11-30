@@ -607,7 +607,7 @@ final class KeyboardInlineUi {
         private final Rect appliedViewport = new Rect();
         private boolean appliedVisible;
         private SurfaceControl clipLayer;
-        // 两端渐变模糊（v1.11.3-blurtest 试验方案）：颜色渐变
+        // 两端渐变模糊（v1.11.3 正式方案，blurtest 已真机验通）：颜色渐变
         // 路线已定案作废——候选栏底是 GradientDrawable、无纯
         // 色可取，深浅信号又读错源，v1.11.2 在浅色下画出黑
         // 带。本方案改走背景模糊：左右每端 STRIP_COUNT 条无
@@ -638,8 +638,8 @@ final class KeyboardInlineUi {
         SuggestionScroller(Context context, LinearLayout cards) {
             super(context);
             float density = context.getResources().getDisplayMetrics().density;
-            this.fadeWidth = Math.round(28 * density);
-            this.maxBlurRadius = Math.round(24 * density);
+            this.fadeWidth = Math.round(44 * density);
+            this.maxBlurRadius = Math.round(48 * density);
             setHorizontalScrollBarEnabled(false);
             setOverScrollMode(View.OVER_SCROLL_NEVER);
             setFillViewport(true);
