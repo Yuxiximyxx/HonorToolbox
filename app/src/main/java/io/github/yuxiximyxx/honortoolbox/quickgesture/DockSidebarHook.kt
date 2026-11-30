@@ -1,10 +1,12 @@
 package io.github.yuxiximyxx.honortoolbox.quickgesture
 
-import android.app.Service
+import android.app.Application
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Handler
+import android.os.Looper
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
@@ -37,14 +39,27 @@ import java.io.File
  *   且调试路径根本不设侧别（不调 setRightCallOut）。
  * - DockBinder 在 DockMainService.onCreate 里构造
  *   （mDockBinder = new DockBinder(...)），构造器 hook
- *   即可稳定抓到实例；接收器在同 onCreate 后注册。
+ *   即可稳定抓到实例。
+ *
+ * 接收器注册时机（v1.11.12 前移）：原先挂在
+ * DockMainService.onCreate 之后——2026-12-01 03:05 日志
+ * 定案：作用域已生效（[DockSidebar] hook installed 在
+ * 03:03:04 出现）、进程活着，但该次启动后 DockMainService
+ * 根本没被创建（DockBinder captured 与注册行全无），广播
+ * 无人接收、快服务侧改向扑空。改挂宿主 Application
+ * .onCreate（基类方法，子类覆写必调 super）：进程一起来
+ * 就注册，与服务是否被拉起无关。收到广播时若实例还没
+ * 抓到，用宿主 context startService 拉起 DockMainService
+ * （同进程启自家服务、异步），并在约 2 秒内分几次重试
+ * 等实例出现，抓到立刻 connect；实例若在构造器 hook 里
+ * 先到，同一条待办也会被当场消费（takePending 防双呼）。
  *
  * 接收器注册口径：宿主 targetSdk 36，运行时接收器必须
  * 带 flags；发送方是快服务进程（异 uid），用
  * RECEIVER_EXPORTED(2)，与宿主自家接收器的注册一致。
  * 广播只带侧别字符串，任何应用都能伪造发送——最坏效
  * 果是侧边栏被呼出一次，无敏感面，可接受。
- * 全部异常吞掉，只写 [QuickGesture] diag。
+ * 全部异常吞掉，只写 [DockSidebar] / [QuickGesture] diag。
  */
 object DockSidebarHook {
 
@@ -60,6 +75,15 @@ object DockSidebarHook {
 
     @Volatile
     private var receiverRegistered = false
+
+    /** 待呼出的侧别码（1=左/2=右，0=无待办）：广播先到、实例未到时暂存。 */
+    @Volatile
+    private var pendingShowCode = 0
+
+    @Volatile
+    private var kickInFlight = false
+
+    private val pendingLock = Any()
 
     private val slogLock = Any()
 
@@ -96,34 +120,107 @@ object DockSidebarHook {
         }
     }
 
+    /** 取走待办侧别码（取到即清零，保证只被一条路径消费）。 */
+    private fun takePending(): Int = synchronized(pendingLock) {
+        val code = pendingShowCode
+        pendingShowCode = 0
+        code
+    }
+
+    private fun connectNow(binder: Any, code: Int, via: String) {
+        XposedHelpers.callMethod(binder, "connect", code)
+        slog("connect($code) invoked (via=$via)")
+        QuickGestureHook.diag("sidebar: connect($code) invoked (via=$via)")
+    }
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             try {
                 val side = intent?.getStringExtra(QuickGestureHook.SIDEBAR_EXTRA_SIDE)
                 val code = if (side == GestureConfig.SIDE_RIGHT) 2 else 1
                 val binder = dockBinder
-                if (binder == null) {
-                    slog(
-                        "show requested side=$side but DockBinder " +
-                            "not captured yet -> drop"
-                    )
-                    QuickGestureHook.diag(
-                        "sidebar: show requested side=$side but " +
-                            "DockBinder not captured yet -> drop"
-                    )
+                if (binder != null) {
+                    connectNow(binder, code, "direct")
                     return
                 }
-                XposedHelpers.callMethod(binder, "connect", code)
-                slog("connect($code) invoked (side=${side ?: "left"})")
-                QuickGestureHook.diag(
-                    "sidebar: connect($code) invoked (side=${side ?: "left"})"
+                // 实例还没抓到（DockMainService 这次启动后还没被
+                // 创建）：暂存待办，拉起宿主自家服务并重试等实例。
+                slog(
+                    "show requested side=$side but DockBinder " +
+                        "not captured yet -> kick service + retry"
                 )
+                QuickGestureHook.diag(
+                    "sidebar: show requested side=$side but " +
+                        "DockBinder not captured yet -> kick service + retry"
+                )
+                synchronized(pendingLock) { pendingShowCode = code }
+                kickAndRetry(context)
             } catch (t: Throwable) {
                 QuickGestureHook.diag(
                     "sidebar: onReceive error: ${t.javaClass.name}: ${t.message}"
                 )
             }
         }
+    }
+
+    /**
+     * 拉起 DockMainService 并在约 2 秒内分几次重试：实例
+     * 出现（重试命中或构造器 hook 先消费待办）即 connect，
+     * 到点仍无实例则放弃并留痕。全程异步：startService 是
+     * 宿主进程内启自家服务、重试走 Handler 投递，不做任何
+     * 同步跨进程调用。
+     */
+    private fun kickAndRetry(context: Context?) {
+        if (kickInFlight) {
+            slog("kick already in flight, pending side updated")
+            return
+        }
+        kickInFlight = true
+        try {
+            val ctx = context
+            if (ctx == null) {
+                slog("kick service skipped: no context")
+            } else {
+                val intent = Intent().setClassName(TARGET_PACKAGE, DOCK_MAIN_SERVICE)
+                ctx.startService(intent)
+                slog("kick service: startService DockMainService sent")
+            }
+        } catch (t: Throwable) {
+            slog(
+                "kick service FAILED: ${t.javaClass.name}: ${t.message}"
+            )
+        }
+        val handler = Handler(Looper.getMainLooper())
+        val delays = longArrayOf(300L, 500L, 600L, 600L)
+        fun attempt(index: Int) {
+            val binder = dockBinder
+            if (binder != null) {
+                val code = takePending()
+                kickInFlight = false
+                if (code != 0) {
+                    try {
+                        connectNow(binder, code, "retry#${index + 1}")
+                    } catch (t: Throwable) {
+                        slog(
+                            "connect after kick FAILED: " +
+                                "${t.javaClass.name}: ${t.message}"
+                        )
+                    }
+                } else {
+                    slog("retry#${index + 1}: binder ready, pending already consumed")
+                }
+                return
+            }
+            if (index >= delays.size - 1) {
+                takePending()
+                kickInFlight = false
+                slog("gave up no binder (retried ${delays.size} times in ~2s)")
+                QuickGestureHook.diag("sidebar: gave up no binder")
+                return
+            }
+            handler.postDelayed({ attempt(index + 1) }, delays[index + 1])
+        }
+        handler.postDelayed({ attempt(0) }, delays[0])
     }
 
     fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
@@ -142,6 +239,18 @@ object DockSidebarHook {
                         dockBinder = param.thisObject
                         slog("DockBinder captured: ${param.thisObject}")
                         QuickGestureHook.diag("sidebar: DockBinder captured")
+                        // 广播先到、实例刚到：当场消费待办，不等重试轮次。
+                        val code = takePending()
+                        if (code != 0) {
+                            try {
+                                connectNow(param.thisObject, code, "binder-captured")
+                            } catch (t: Throwable) {
+                                slog(
+                                    "connect on capture FAILED: " +
+                                        "${t.javaClass.name}: ${t.message}"
+                                )
+                            }
+                        }
                     }
                 },
             )
@@ -152,25 +261,32 @@ object DockSidebarHook {
             )
         }
         try {
+            // 接收器注册前移到宿主 Application.onCreate（挂基类
+            // 方法：宿主 Application 子类覆写时必调 super，本钩子
+            // 必触发；与 QuickGestureHook 侧别接收器的注册同法）。
+            // 进程一起来就注册，不再等 DockMainService 被创建。
             XposedHelpers.findAndHookMethod(
-                DOCK_MAIN_SERVICE, cl, "onCreate",
+                Application::class.java, "onCreate",
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         try {
                             if (receiverRegistered) return
-                            val service = param.thisObject as? Service ?: return
-                            val appCtx = service.applicationContext ?: return
+                            val app = param.thisObject as? Application ?: return
                             val filter = IntentFilter(QuickGestureHook.SIDEBAR_ACTION)
-                            appCtx.registerReceiver(
+                            app.registerReceiver(
                                 receiver, filter, null, null,
                                 Context.RECEIVER_EXPORTED,
                             )
                             receiverRegistered = true
-                            slog("show receiver registered in $TARGET_PACKAGE")
+                            slog("receiver registered")
                             QuickGestureHook.diag(
-                                "sidebar: show receiver registered in $TARGET_PACKAGE"
+                                "sidebar: receiver registered (Application.onCreate)"
                             )
                         } catch (t: Throwable) {
+                            slog(
+                                "receiver register FAILED: " +
+                                    "${t.javaClass.name}: ${t.message}"
+                            )
                             QuickGestureHook.diag(
                                 "sidebar: register receiver FAILED: " +
                                     "${t.javaClass.name}: ${t.message}"
@@ -181,7 +297,7 @@ object DockSidebarHook {
             )
         } catch (t: Throwable) {
             QuickGestureHook.diag(
-                "sidebar: DockMainService.onCreate hook FAILED: " +
+                "sidebar: Application.onCreate hook FAILED: " +
                     "${t.javaClass.name}: ${t.message}"
             )
         }
