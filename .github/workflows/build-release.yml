@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/HonorToolbox-1.11.1-release.apk
+          cp "$SRC" dist/HonorToolbox-1.11.2-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.1-release.apk
+          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.2-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,34 +66,35 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.1
-          name: 荣耀工具箱 1.11.1
+          tag_name: v1.11.2
+          name: 荣耀工具箱 1.11.2
           body: |
-            ## 荣耀工具箱 1.11.1（热修：内联填充系统侧阻塞）
+            ## 荣耀工具箱 1.11.2（修复候选栏两端渐变从未绘制）
 
-            ### 本版改动（只修内联填充系统侧，其余功能未动）
+            ### 本版改动（只修内联填充候选栏渐变，其余未动）
 
-            v1.11.0 的内联填充在系统框架（system_server）
-            侧安装期与闸门拦截体内同步读取配置
-            Provider——系统启动早期 Provider 未就绪，
-            同步 binder 调用堵死 system_server 主线程，
-            勾了「系统框架」作用域软重启后必现「用户
-            界面无响应」。
+            v1.11.0 起实现的候选建议栏两端渐变淡出，
+            其实从未画出来过：渐变层建层时没给缓冲
+            尺寸，补尺寸的事务用 applyTransactionOnDraw
+            延迟到下一帧才生效，紧接着的同步 lockCanvas
+            只能扑空；失败又被静默吞掉、还冒充绘制
+            成功，高度不变便永不重试。本版只动渐变
+            这一处：
 
-            本版按原版 KeyFill 形态修复：
+            - 渐变层建层即定缓冲尺寸；高度变化时改
+              尺寸改为同步事务先生效、再绘制；
+            - 绘制成功才标记完成，失败不标记、留待
+              下一帧自动重试；
+            - 补 LSPosed 日志：渐变层 attach 成功与
+              绘制失败各一行，便于导出日志核对；
+            - 内联填充主链、系统侧形态与其余全部
+              功能均与 1.11.1 相同，未动。
 
-            - 系统侧无条件安装，不再在安装期/拦截体内
-              读 Provider；闸门翻转恢复为纯字段写
-              （proceed → 比对登记表 → 置位）；
-            - 总开关只管输入法侧：系统侧闸门常开无害
-              （没有输入法侧接线就不会出建议），关闭
-              总开关后重启输入法即停止出建议；
-            - 输入法侧、渲染服务、候选栏两端渐变、
-              作用域清单均与 1.11.0 相同，未动。
-
-            **验法**：先不勾「系统框架」装上本版、软
-            重启确认界面正常；再勾上「系统框架」与
-            微信输入法作用域、软重启，打开 QQ 登录页
-            点账号/密码框，候选栏应出现 Monica 建议
-            芯片，横滑建议条两端渐变淡出。
+            **真机验收点**：QQ 登录页点账号/密码框、
+            建议溢出时，右端约 28dp 内芯片应溶进
+            工具栏底色（不再硬切）；把建议条向左滑
+            一段，左端出现同样渐变；深色模式再验
+            一遍；导出 LSPosed 日志应能看到
+            「Inline fade layers attached」一行，
+            且无「Inline fade draw failed」行。
           files: dist/*.apk
