@@ -7,6 +7,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.VibrationEffect
+import android.os.VibratorManager
+import android.provider.Settings
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
@@ -76,6 +79,10 @@ import java.io.File
  * （本文件日志记 config from local cache、来源记
  * localcache），warm 阶段命中缓存即灌进进程内缓
  * 存。详见 ConfigStore 类注。
+ * 震动反馈（v1.11.9）：改向成功（目标 startActivity 已
+ * 发出）时补一次系统触感短震（EFFECT_CLICK），跟随系统
+ * Settings.System.HAPTIC_FEEDBACK_ENABLED（缺省视为开、
+ * 关则不震），不加模块侧开关；放行原快服务页时不震。
  * 诊断写 /sdcard/Download/HonorToolbox/quickgesture.log
  * （v1.6.2 起的主落点；旧路径 /sdcard/Download/
  * quickgesture_probe.log 继续双写）+ LSPosed 日志，前缀
@@ -477,6 +484,7 @@ class QuickGestureHook : IXposedHookLoadPackage {
         }
         return try {
             activity.startActivity(target)
+            buzzOnRedirect(activity, source)
             diag(
                 "$source REDIRECT ok: from_tag=$fromTag -> " +
                     "${target.component?.flattenToString()} (mode=${config.mode})"
@@ -493,6 +501,43 @@ class QuickGestureHook : IXposedHookLoadPackage {
                     "(target=${target.component?.flattenToString()}) -> PASS"
             )
             false
+        }
+    }
+
+    /**
+     * 改向成功震动（v1.11.9）：只在改向已成（目标
+     * startActivity 未抛异常）后调用，放行路径不震。
+     * 跟随系统触感开关 Settings.System
+     * .HAPTIC_FEEDBACK_ENABLED（用决策点现成的宿主
+     * Context 读系统设置，读不到/异常视为开），走系统
+     * 预定义 EFFECT_CLICK 短 tick，不自定时长/强度、
+     * 不加模块侧开关。全程异常吞掉，震动失败不影响
+     * 改向结果。
+     */
+    private fun buzzOnRedirect(activity: Activity, source: String) {
+        try {
+            val hapticOn = try {
+                Settings.System.getInt(
+                    activity.contentResolver,
+                    Settings.System.HAPTIC_FEEDBACK_ENABLED, 1,
+                ) != 0
+            } catch (t: Throwable) {
+                true
+            }
+            if (!hapticOn) {
+                diag("$source haptic: system haptic feedback off -> skip buzz")
+                return
+            }
+            val vibrator = try {
+                activity.getSystemService(VibratorManager::class.java)?.defaultVibrator
+            } catch (t: Throwable) {
+                null
+            } ?: return
+            if (!vibrator.hasVibrator()) return
+            vibrator.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_CLICK))
+            diag("$source haptic: buzz (EFFECT_CLICK)")
+        } catch (t: Throwable) {
+            diag("$source haptic error: ${t.javaClass.name}: ${t.message}")
         }
     }
 

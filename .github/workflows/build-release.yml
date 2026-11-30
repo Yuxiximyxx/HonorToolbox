@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.8-release.apk
+          cp "$SRC" dist/MagicCube-1.11.9-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.8-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.9-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,32 +66,18 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.8
-          name: 魔方 MagicCube 1.11.8
+          tag_name: v1.11.9
+          name: 魔方 MagicCube 1.11.9
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.8
+            ## 魔方 MagicCube 1.11.9
 
-            ### 本版变化（四项真机反馈）
+            ### 本版变化
 
-            **应用别名可直接编辑**：别名列表
-            里点任意一条直接进编辑，预填当
-            前别名，保存即覆盖，不用再删了
-            重加。
+            **修复荣耀搜索结果页冻结**：「只看本机结果」旧实现会把顶部标签裁到只剩本机并折叠整行标签栏，与新版荣耀搜索的本机页冲突，搜索后结果显示不全且无法滑动。现改名「默认显示本机」：只把默认选中切到本机，标签与全部结果页保留，可手动切换到综合、网页等。
 
-            **资源库排序改拖动**：文件夹排序
-            与文件夹内应用排序都改成长按拖
-            动排序，松手落位即保存，原来的
-            上移/下移按钮去掉。
+            **快服务手势改向加震动反馈**：斜滑改向成功、拉起目标应用时补一次系统触感短震，跟随系统的触感反馈开关（关则不震）；放行走原快服务页时不震。
 
-            **图标改满幅**：新图标改为满幅
-            铺满，方块恢复原稿大小，不再缩
-            在中间、四周带平色垫边。
-
-            **每个模块子页加「重启作用域」**：
-            各功能子页顶栏右上角新增重启按
-            钮，改完设置直接重启该功能对应
-            的宿主进程，不用再回首页找重启
-            行（首页原有重启入口保留）。
+            **图标构图修正**：底图改为预合成——原稿边缘深蓝打底、原稿缩小居中压平，桌面上不再被启动器放大裁切，恢复原稿构图。
 
           files: dist/*.apk

@@ -49,7 +49,7 @@ fun HonorSearchHomeScreen(
                 SuperArrow(
                     title = "搜索范围",
                     summary = (if (s.scope.isEmpty()) "来源跟随系统" else "已调整 ${s.scope.size} 个来源") +
-                        (if (s.onlyLocal) " · 只看本机" else if (s.hideTabs.isNotEmpty()) " · 隐藏 ${s.hideTabs.size} 个标签" else ""),
+                        (if (s.onlyLocal) " · 默认本机" else if (s.hideTabs.isNotEmpty()) " · 隐藏 ${s.hideTabs.size} 个标签" else ""),
                     onClick = { open("search_scope") },
                 )
                 SuperArrow(
@@ -191,15 +191,15 @@ fun SearchScopeScreen(cfg: LpConfig, update: ((LpConfig) -> LpConfig) -> Unit, o
         item {
             Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                 SuperSwitch(
-                    title = "只看本机结果",
-                    summary = "去掉顶部整行标签（本机、综合、YOYO、网页、应用、游戏…），搜索后直接显示本机结果",
+                    title = "默认显示本机",
+                    summary = "搜索后默认显示本机结果，顶部标签保留，可手动切换到综合、网页等",
                     checked = s.onlyLocal,
                     onCheckedChange = { v -> update { c -> c.withSearch { it.copy(onlyLocal = v) } } },
                 )
                 SearchKeys.TABS.forEach { (id, name) ->
                     SuperSwitch(
                         title = "隐藏「$name」（实验性）",
-                        summary = if (s.onlyLocal) "已开启“只看本机结果”" else null,
+                        summary = if (s.onlyLocal) "已开启“默认显示本机”" else null,
                         checked = s.onlyLocal || id in s.hideTabs,
                         enabled = !s.onlyLocal,
                         onCheckedChange = { v -> update { c -> c.withSearch { it.copy(hideTabs = if (v) it.hideTabs + id else it.hideTabs - id) } } },
