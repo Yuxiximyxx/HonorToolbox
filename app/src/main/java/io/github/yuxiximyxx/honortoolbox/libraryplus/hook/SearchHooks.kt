@@ -9,7 +9,6 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
-import androidx.recyclerview.widget.RecyclerView
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
@@ -602,6 +601,21 @@ internal object SearchHooks {
         }
     }
 
+    // 本模块编译期没有 recyclerview 依赖（宿主类一贯按名字反射），
+    // 行根判定按类名沿继承链比对，不直接引用 RecyclerView 类型。
+    private const val RV_CLASS = "androidx.recyclerview.widget.RecyclerView"
+    private const val RV_LP_CLASS = "androidx.recyclerview.widget.RecyclerView\$LayoutParams"
+
+    /** 类名 is-a 判定：沿 superclass 链找目标类名。 */
+    private fun classIs(cls: Class<*>, name: String): Boolean {
+        var c: Class<*>? = cls
+        while (c != null) {
+            if (c.name == name) return true
+            c = c.superclass
+        }
+        return false
+    }
+
     /**
      * 标签行占位根定位：从 holder.itemView 沿父链向上，第一个
      * layoutParams 为 RecyclerView.LayoutParams 的视图即行根；
@@ -613,9 +627,10 @@ internal object SearchHooks {
         var v = itemView
         var guard = 0
         while (guard++ < 8) {
-            if (v.layoutParams is RecyclerView.LayoutParams) return v
+            val lp = v.layoutParams
+            if (lp != null && classIs(lp.javaClass, RV_LP_CLASS)) return v
             val parent = v.parent as? View ?: return v
-            if (parent is RecyclerView) return v
+            if (classIs(parent.javaClass, RV_CLASS)) return v
             v = parent
         }
         return v
