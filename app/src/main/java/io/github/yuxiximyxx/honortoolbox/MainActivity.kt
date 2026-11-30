@@ -1651,23 +1651,6 @@ private fun scopeHostLabel(context: Context, pkg: String): String? = runCatching
 }.getOrNull()
 
 /**
- * 重启单个宿主（与首页三行快捷重启同一套通道）：
- * - 系统界面走 restart.txt 令牌（SystemUI 看守自杀重拉，
- *   不依赖 root，与「重启系统界面」行同机制）；
- * - 桌面首选 root 强停、兜底日夜图标的 restart_token
- *   （与「重启桌面」行同机制）；
- * - 其余宿主走 root `am force-stop`（与「强停快服务」行
- *   同机制），root 不可用即失败、由页面提示手动强停。
- * 返回 true = 请求已发出/已执行。
- */
-private fun restartScopeHost(context: Context, pkg: String): Boolean = when (pkg) {
-    "com.android.systemui" -> ThemeStore.writeRestartRequest(context)
-    "com.hihonor.android.launcher" ->
-        forceStopViaRoot(pkg) || writeLauncherRestartToken(context)
-    else -> forceStopViaRoot(pkg)
-}
-
-/**
  * 「全部作用域」页：按功能分组列全部 hook 宿主（应用名 +
  * 包名 + 引用注记），逐行勾选、每组可整组勾/清，页尾
  * 全选/取消全选 + 「重启选中」统一执行，执行后逐行回显
@@ -2315,30 +2298,6 @@ private fun forceStopServiceCenter(context: Context, scope: CoroutineScope) {
             ).show()
         }
     }
-}
-
-private fun forceStopViaRoot(pkg: String): Boolean = runCatching {
-    val p = ProcessBuilder("su", "-c", "am force-stop $pkg")
-        .redirectErrorStream(true).start()
-    p.waitFor(10, TimeUnit.SECONDS) && p.exitValue() == 0
-}.getOrDefault(false)
-
-/** 桌面重启兜底令牌（与图标日夜切换页原 writeRestartToken 同口径）。 */
-private fun writeLauncherRestartToken(context: Context): Boolean {
-    val cur = NightIconStore.readState(context) ?: run {
-        val mirror = context.getSharedPreferences("nighticon_settings", Context.MODE_PRIVATE)
-        NightIconConfig.State(
-            enabled = mirror.getBoolean(Keys.ENABLED, false),
-            lightVersion = mirror.getLong("${Keys.Slot.LIGHT.id}_pushed_version", 0),
-            darkVersion = mirror.getLong("${Keys.Slot.DARK.id}_pushed_version", 0),
-            lightHasBackup = mirror.getBoolean(Keys.hasBackupKey(Keys.Slot.LIGHT), false),
-            darkHasBackup = mirror.getBoolean(Keys.hasBackupKey(Keys.Slot.DARK), false),
-        )
-    }
-    return NightIconStore.writeConfig(
-        context,
-        cur.copy(restartToken = System.currentTimeMillis()),
-    )
 }
 
 /** 功能行：点行进该功能的设置子页，行尾开关是总开关。 */

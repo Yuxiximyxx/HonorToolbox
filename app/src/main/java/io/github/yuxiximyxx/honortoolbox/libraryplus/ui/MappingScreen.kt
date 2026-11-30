@@ -46,7 +46,7 @@ fun MappingScreen(cfg: LpConfig, update: ((LpConfig) -> LpConfig) -> Unit, onBac
     val ids = listOf(-1) + Const.FOLDERS.map { it.first } + cfg.customFolders.map { it.id }
     val options = listOf("默认") + ids.drop(1).map { id -> if (Const.isCustomFolderId(id)) "${nameOf(id)}（新建）" else nameOf(id) }
 
-    MiuixPage(title = "自定义分类", onBack = onBack) {
+    MiuixPage(title = "自定义分类", onBack = onBack, actions = { LibraryRestartAction() }) {
         item {
             Row(
                 Modifier.fillMaxWidth().padding(start = 28.dp, end = 12.dp),

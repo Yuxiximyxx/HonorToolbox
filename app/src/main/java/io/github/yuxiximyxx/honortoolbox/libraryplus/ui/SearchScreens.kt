@@ -38,7 +38,7 @@ fun HonorSearchHomeScreen(
 ) {
     val s = cfg.search
     val cleanCount = s.hideCards.size + s.hideHome.size + (if (s.hideAi) 1 else 0) + (if (s.darkWord != SearchKeys.DARK_DEFAULT) 1 else 0)
-    MiuixPage(title = "荣耀搜索", onBack = onBack) {
+    MiuixPage(title = "荣耀搜索", onBack = onBack, actions = { SearchRestartAction() }) {
         item {
             Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                 SuperArrow(
@@ -82,7 +82,7 @@ private fun Footnote(text: String) {
 fun SearchCleanScreen(cfg: LpConfig, update: ((LpConfig) -> LpConfig) -> Unit, onBack: () -> Unit) {
     val s = cfg.search
     var darkText by remember { mutableStateOf(s.darkWordText) }
-    MiuixPage(title = "净化", onBack = onBack) {
+    MiuixPage(title = "净化", onBack = onBack, actions = { SearchRestartAction() }) {
         item { SmallTitle("请求") }
         item {
             Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -165,7 +165,7 @@ fun SearchCleanScreen(cfg: LpConfig, update: ((LpConfig) -> LpConfig) -> Unit, o
 fun SearchScopeScreen(cfg: LpConfig, update: ((LpConfig) -> LpConfig) -> Unit, onBack: () -> Unit) {
     val s = cfg.search
     val modes = listOf("跟随系统", "强制开启", "强制关闭")
-    MiuixPage(title = "搜索范围", onBack = onBack) {
+    MiuixPage(title = "搜索范围", onBack = onBack, actions = { SearchRestartAction() }) {
         item { SmallTitle("搜索来源") }
         item {
             Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -215,7 +215,7 @@ fun SearchScopeScreen(cfg: LpConfig, update: ((LpConfig) -> LpConfig) -> Unit, o
 fun SearchEngineScreen(cfg: LpConfig, update: ((LpConfig) -> LpConfig) -> Unit, onBack: () -> Unit) {
     val s = cfg.search
     var url by remember { mutableStateOf(s.engineUrl) }
-    MiuixPage(title = "搜索引擎", onBack = onBack) {
+    MiuixPage(title = "搜索引擎", onBack = onBack, actions = { SearchRestartAction() }) {
         item { SmallTitle("网页搜索") }
         item {
             Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {

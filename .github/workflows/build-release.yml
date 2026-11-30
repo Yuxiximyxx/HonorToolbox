@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.7-release.apk
+          cp "$SRC" dist/MagicCube-1.11.8-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.7-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.8-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,36 +66,32 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.7
-          name: 魔方 MagicCube 1.11.7
+          tag_name: v1.11.8
+          name: 魔方 MagicCube 1.11.8
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.7
+            ## 魔方 MagicCube 1.11.8
 
-            ### 本版变化
+            ### 本版变化（四项真机反馈）
 
-            **更名**：原「荣耀工具箱」因与他人
-            项目重名，自本版起更名为「魔方
-            MagicCube」，仓库同步改名。
+            **应用别名可直接编辑**：别名列表
+            里点任意一条直接进编辑，预填当
+            前别名，保存即覆盖，不用再删了
+            重加。
 
-            **新图标**：换上液态玻璃方块新图标。
+            **资源库排序改拖动**：文件夹排序
+            与文件夹内应用排序都改成长按拖
+            动排序，松手落位即保存，原来的
+            上移/下移按钮去掉。
 
-            **新功能 · 荣耀搜索应用别名**（独立
-            版 SearchAlias 合入）：给应用起个
-            别名，在荣耀搜索里搜别名也能搜到
-            它，拼音与首字母同样支持、点结果
-            直接打开。入口在 系统页 → 荣耀
-            搜索 → 应用别名；作用域与资源库
-            增强共用「荣耀搜索」，不用新勾。
+            **图标改满幅**：新图标改为满幅
+            铺满，方块恢复原稿大小，不再缩
+            在中间、四周带平色垫边。
 
-            更名部分仅换名字与图标：功能、设
-            置、数据全部保留，包名与签名不
-            变，直接覆盖安装即可，LSPosed
-            作用域也不用重勾。
+            **每个模块子页加「重启作用域」**：
+            各功能子页顶栏右上角新增重启按
+            钮，改完设置直接重启该功能对应
+            的宿主进程，不用再回首页找重启
+            行（首页原有重启入口保留）。
 
-            **注意**：装过独立版「搜索别名
-            （SearchAlias）」的请在 LSPosed
-            里停用它，避免两边重复注入；它
-            的别名数据不迁移，需要在本版的
-            应用别名页里重新添加。
           files: dist/*.apk

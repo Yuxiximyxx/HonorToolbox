@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.superboyyy.mosinputglass.Config
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.LocalLpBottomInset
+import io.github.yuxiximyxx.honortoolbox.RestartScopeAction
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.MiuixPage
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +97,12 @@ internal fun WetypeGlassScreen(
         MiuixPage(
             title = "输入法玻璃",
             onBack = onBack,
+            actions = {
+                RestartScopeAction(
+                    hosts = listOf("com.tencent.wetype", "com.bytedance.android.doubaoime"),
+                    label = "输入法",
+                )
+            },
             extras = {
                 WgColorDialog(
                     req = colorReq,

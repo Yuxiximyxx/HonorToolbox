@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 package io.github.yuxiximyxx.honortoolbox.magicpods
 
+import io.github.yuxiximyxx.honortoolbox.RestartScopeAction
 import io.github.yuxiximyxx.honortoolbox.R
 
 import android.app.Activity
@@ -294,6 +295,18 @@ class EarphoneDetailActivity : ComponentActivity() {
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
+                        },
+                        actions = {
+                            RestartScopeAction(
+                                hosts = listOf(
+                                    "com.android.systemui",
+                                    "com.android.bluetooth",
+                                    "com.hihonor.audioaccessorymanager",
+                                    "com.hihonor.imedia.sws",
+                                    "com.hihonor.controlcenter",
+                                ),
+                                label = "耳机宿主",
+                            )
                         },
                     )
                 },

@@ -1,5 +1,6 @@
 package io.github.yuxiximyxx.honortoolbox.quickgesture
 
+import io.github.yuxiximyxx.honortoolbox.RestartScopeAction
 import io.github.yuxiximyxx.honortoolbox.BuildConfig
 
 import android.content.Context
@@ -258,6 +259,12 @@ internal fun QuickGestureScreen(onExit: () -> Unit, bottomInset: Dp = 0.dp) {
                     } else {
                         BackNavigationIcon { onExit() }
                     }
+                },
+                actions = {
+                    RestartScopeAction(
+                        hosts = listOf("com.hihonor.servicecenter"),
+                        label = "快服务",
+                    )
                 },
             )
         },

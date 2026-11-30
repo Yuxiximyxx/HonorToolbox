@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.LocalLpBottomInset
+import io.github.yuxiximyxx.honortoolbox.RestartScopeAction
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.MiuixPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -62,6 +63,20 @@ internal fun InlineFillScreen(
         MiuixPage(
             title = "内联填充",
             onBack = onBack,
+            actions = {
+                RestartScopeAction(
+                    hosts = listOf(
+                        "android",
+                        "com.tencent.wetype",
+                        "com.bytedance.android.doubaoime",
+                        "com.xiaomi.type",
+                        "com.sohu.inputmethod.sogou",
+                        "com.baidu.input",
+                        "com.iflytek.inputmethod",
+                    ),
+                    label = "系统框架与输入法",
+                )
+            },
         ) {
             @Suppress("UNUSED_EXPRESSION") tick
             item {

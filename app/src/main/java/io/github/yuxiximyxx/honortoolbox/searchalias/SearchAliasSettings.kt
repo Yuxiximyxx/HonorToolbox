@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.yuxiximyxx.honortoolbox.RestartScopeAction
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.MiuixPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -47,7 +48,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 「荣耀搜索」子页下（荣耀搜索主页 → 应用别名），内部三页
  * 照独立版 SearchAlias 设置页原样移植——别名列表（应用
  * 图标+原名、别名、删除）→ 选应用 → 填别名保存，功能只
- * 出现这一次。
+ * 出现这一次。v1.11.8 起列表里点任意一条直接进编辑页
+ * （预填当前别名、应用固定），保存即覆盖，不用删了重加；
+ * 顶栏右上角带「重启作用域」（只重启荣耀搜索）。
  *
  * 数据改存工具箱侧：别名表存工具箱镜像偏好
  * [AliasStore.PREFS_NAME]，hook 侧（荣耀搜索进程）经
@@ -69,9 +72,13 @@ private data class AppEntry(
 internal fun SearchAliasScreen(onBack: () -> Unit) {
     val context = LocalContext.current
 
+    // 正在编辑的别名下标（null = 新增流程）；编辑时点列表行
+    // 直达填别名页、返回也直接回列表，不经选应用页。
+    var editingIndex by remember { mutableStateOf<Int?>(null) }
+
     var page by remember { mutableStateOf(PAGE_LIST) }
     val goBack: () -> Unit = {
-        page = if (page == PAGE_ALIAS) PAGE_APPS else PAGE_LIST
+        page = if (page == PAGE_ALIAS && editingIndex == null) PAGE_APPS else PAGE_LIST
     }
     BackHandler(enabled = page != PAGE_LIST) { goBack() }
 
@@ -94,13 +101,23 @@ internal fun SearchAliasScreen(onBack: () -> Unit) {
             appList = withContext(Dispatchers.IO) { loadApps(context) }
         }
         if (page == PAGE_ALIAS) {
-            aliasText = ""
+            // 编辑时预填当前别名；新增时为空。
+            aliasText = editingIndex?.let { entries.getOrNull(it)?.alias } ?: ""
             aliasError = null
         }
     }
 
     when (page) {
-        PAGE_APPS -> MiuixPage(title = "选择应用", onBack = goBack) {
+        PAGE_APPS -> MiuixPage(
+            title = "选择应用",
+            onBack = goBack,
+            actions = {
+                RestartScopeAction(
+                    hosts = listOf("com.hihonor.search"),
+                    label = "荣耀搜索",
+                )
+            },
+        ) {
             item {
                 TextField(
                     value = appQuery,
@@ -141,7 +158,16 @@ internal fun SearchAliasScreen(onBack: () -> Unit) {
                 }
             }
         }
-        PAGE_ALIAS -> MiuixPage(title = "填写别名", onBack = goBack) {
+        PAGE_ALIAS -> MiuixPage(
+            title = if (editingIndex != null) "编辑别名" else "填写别名",
+            onBack = goBack,
+            actions = {
+                RestartScopeAction(
+                    hosts = listOf("com.hihonor.search"),
+                    label = "荣耀搜索",
+                )
+            },
+        ) {
             val app = pendingApp
             if (app == null) {
                 item {
@@ -187,10 +213,17 @@ internal fun SearchAliasScreen(onBack: () -> Unit) {
                     Button(
                         onClick = {
                             val alias = AliasStore.sanitizeAlias(aliasText)
+                            val editing = editingIndex
                             when {
                                 alias.isEmpty() -> aliasError = "别名不能为空"
-                                entries.any { it.alias == alias && it.pkg == app.pkg } ->
-                                    aliasError = "这条别名已经有了"
+                                entries.withIndex().any { (i, e) ->
+                                    i != editing && e.alias == alias && e.pkg == app.pkg
+                                } -> aliasError = "这条别名已经有了"
+                                editing != null -> {
+                                    persist(AliasStore.updateAlias(entries, editing, alias))
+                                    editingIndex = null
+                                    page = PAGE_LIST
+                                }
                                 else -> {
                                     persist(entries + AliasEntry(alias, app.pkg))
                                     page = PAGE_LIST
@@ -206,7 +239,16 @@ internal fun SearchAliasScreen(onBack: () -> Unit) {
                 }
             }
         }
-        else -> MiuixPage(title = "应用别名", onBack = onBack) {
+        else -> MiuixPage(
+            title = "应用别名",
+            onBack = onBack,
+            actions = {
+                RestartScopeAction(
+                    hosts = listOf("com.hihonor.search"),
+                    label = "荣耀搜索",
+                )
+            },
+        ) {
             item { SmallTitle("别名列表") }
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -232,6 +274,14 @@ internal fun SearchAliasScreen(onBack: () -> Unit) {
                                 pkg = entry.pkg,
                                 alias = entry.alias,
                                 onDelete = { persist(entries - entry) },
+                                onClick = {
+                                    pendingApp = AppEntry(
+                                        pkg = entry.pkg,
+                                        label = appLabel(context, entry.pkg),
+                                    )
+                                    editingIndex = index
+                                    page = PAGE_ALIAS
+                                },
                             )
                         }
                     }
@@ -247,7 +297,10 @@ internal fun SearchAliasScreen(onBack: () -> Unit) {
                     SuperArrow(
                         title = "添加别名",
                         summary = "选一个应用，给它起个别名",
-                        onClick = { page = PAGE_APPS },
+                        onClick = {
+                            editingIndex = null
+                            page = PAGE_APPS
+                        },
                     )
                 }
             }
@@ -274,11 +327,13 @@ private fun AliasRow(
     pkg: String,
     alias: String,
     onDelete: () -> Unit,
+    onClick: () -> Unit,
 ) {
     val icon = rememberAppIcon(pkg)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .clickable { onClick() }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

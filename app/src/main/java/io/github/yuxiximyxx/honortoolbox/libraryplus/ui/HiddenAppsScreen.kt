@@ -51,7 +51,7 @@ fun HiddenAppsScreen(cfg: LpConfig, update: ((LpConfig) -> LpConfig) -> Unit, on
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(Unit) { apps = AppRepo.load(ctx) }
 
-    MiuixPage(title = "隐藏应用", onBack = onBack) {
+    MiuixPage(title = "隐藏应用", onBack = onBack, actions = { LibraryRestartAction() }) {
         item { AppSearchField(query) { query = it } }
         item { SmallTitle("已隐藏 ${cfg.hidden.size} 个 · 勾选的应用不会出现在资源库中") }
         val list = apps

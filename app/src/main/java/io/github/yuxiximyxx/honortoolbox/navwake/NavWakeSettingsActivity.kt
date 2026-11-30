@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.yuxiximyxx.honortoolbox.RestartScopeAction
 import io.github.yuxiximyxx.honortoolbox.navwake.config.AppTargets
 import io.github.yuxiximyxx.honortoolbox.navwake.config.NavConfig
 import io.github.yuxiximyxx.honortoolbox.navwake.config.Packages
@@ -73,6 +74,12 @@ internal fun NavWakeScreen(onBack: () -> Unit, bottomInset: Dp = 0.dp) {
                         IconButton(onClick = onBack) {
                             Icon(imageVector = MiuixIcons.Back, contentDescription = "返回")
                         }
+                    },
+                    actions = {
+                        RestartScopeAction(
+                            hosts = listOf("com.android.systemui", "com.hihonor.systemui"),
+                            label = "系统界面",
+                        )
                     }
                 )
             }

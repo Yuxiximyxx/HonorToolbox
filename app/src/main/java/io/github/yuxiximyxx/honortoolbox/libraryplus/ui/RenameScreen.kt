@@ -25,7 +25,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 fun RenameScreen(cfg: LpConfig, update: ((LpConfig) -> LpConfig) -> Unit, onBack: () -> Unit) {
     // 输入框本地状态，避免每个字符都回写导致光标跳动
     var resetKey by remember { mutableStateOf(0) }
-    MiuixPage(title = "文件夹改名", onBack = onBack) {
+    MiuixPage(title = "文件夹改名", onBack = onBack, actions = { LibraryRestartAction() }) {
         item { SmallTitle("留空即使用默认名称（“建议”文件夹不支持改名）") }
         items(Const.FOLDERS, key = { "${it.first}-$resetKey" }) { (id, def) ->
             var text by remember(resetKey) { mutableStateOf(cfg.folderNames[id].orEmpty()) }

@@ -1,12 +1,15 @@
 package io.github.yuxiximyxx.honortoolbox.libraryplus.ui
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.unit.Dp
@@ -19,6 +22,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
+import io.github.yuxiximyxx.honortoolbox.RestartScopeAction
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -46,15 +50,36 @@ val BackIcon: ImageVector by lazy {
 /** 工具箱悬浮底栏的底部留白（合入后由 LibraryPlusScreen 提供，独立运行时为 0）。 */
 val LocalLpBottomInset = compositionLocalOf { 0.dp }
 
-/** MIUIX 风格页面：大标题 TopAppBar + 可折叠滚动。 */
+/** 资源库系子页顶栏的「重启作用域」按钮：资源库增强的宿主是 hiboard + 桌面（桌面手势）。 */
+@Composable
+fun LibraryRestartAction() {
+    RestartScopeAction(
+        hosts = listOf("com.hihonor.hiboard", "com.hihonor.android.launcher"),
+        label = "资源库",
+    )
+}
+
+/** 荣耀搜索系子页顶栏的「重启作用域」按钮：宿主只有荣耀搜索。 */
+@Composable
+fun SearchRestartAction() {
+    RestartScopeAction(
+        hosts = listOf("com.hihonor.search"),
+        label = "荣耀搜索",
+    )
+}
+
+/** MIUIX 风格页面：大标题 TopAppBar + 可折叠滚动。[actions] 是顶栏右上角动作区（v1.11.8 起各功能子页放「重启作用域」按钮）。 */
 @Composable
 fun MiuixPage(
     title: String,
     onBack: (() -> Unit)?,
     extras: @Composable () -> Unit = {},
+    actions: @Composable RowScope.() -> Unit = {},
+    listState: LazyListState? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val scroll = MiuixScrollBehavior()
+    val state = listState ?: rememberLazyListState()
     Scaffold(
         topBar = {
             TopAppBar(
@@ -67,10 +92,12 @@ fun MiuixPage(
                         }
                     }
                 },
+                actions = actions,
             )
         },
     ) { inner ->
         LazyColumn(
+            state = state,
             modifier = Modifier
                 .fillMaxSize()
                 .overScrollVertical()

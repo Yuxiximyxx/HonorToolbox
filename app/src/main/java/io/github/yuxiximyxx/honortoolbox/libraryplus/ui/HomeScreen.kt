@@ -49,6 +49,7 @@ fun HomeScreen(
     MiuixPage(
         title = "资源库增强",
         onBack = onBack,
+        actions = { LibraryRestartAction() },
         extras = {
             SuperDialog(
                 show = confirm,

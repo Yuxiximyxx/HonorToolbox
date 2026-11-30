@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.yuxiximyxx.honortoolbox.RestartScopeAction
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.LocalLpBottomInset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -177,6 +178,12 @@ internal fun LockPanelScreen(onBack: () -> Unit, bottomInset: Dp = 0.dp) {
                         }) {
                             Icon(imageVector = MiuixIcons.Back, contentDescription = null)
                         }
+                    },
+                    actions = {
+                        RestartScopeAction(
+                            hosts = listOf("com.android.systemui"),
+                            label = "系统界面",
+                        )
                     },
                 )
             },

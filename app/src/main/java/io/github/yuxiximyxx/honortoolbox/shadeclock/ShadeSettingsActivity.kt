@@ -1,5 +1,6 @@
 package io.github.yuxiximyxx.honortoolbox.shadeclock
 
+import io.github.yuxiximyxx.honortoolbox.RestartScopeAction
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
@@ -492,6 +493,12 @@ internal fun ShadeSettingsScreen(
                     } else if (onExit != null) {
                         BackNavigationIcon { onExit() }
                     }
+                },
+                actions = {
+                    RestartScopeAction(
+                        hosts = listOf("com.android.systemui"),
+                        label = "系统界面",
+                    )
                 },
             )
         },

@@ -69,6 +69,16 @@ object AliasStore {
     fun sanitizeAlias(raw: String): String =
         raw.replace('\t', ' ').replace('\n', ' ').trim()
 
+    /**
+     * 编辑已有别名（v1.11.8）：把第 [index] 条的别名改成
+     * [alias]，包名不变，返回新表；下标越界原样返回。
+     * 行格式与新增完全一致，只是设置页不再删了重加。
+     */
+    fun updateAlias(entries: List<AliasEntry>, index: Int, alias: String): List<AliasEntry> {
+        if (index !in entries.indices) return entries
+        return entries.mapIndexed { i, e -> if (i == index) e.copy(alias = alias) else e }
+    }
+
     // ---------- hook 侧（Provider 现读 + 缓存） ----------
 
     private var cachedEntries: List<AliasEntry> = emptyList()

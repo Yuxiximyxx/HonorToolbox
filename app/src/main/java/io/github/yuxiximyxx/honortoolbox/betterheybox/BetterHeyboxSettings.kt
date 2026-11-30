@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.better.heybox.App
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.LocalLpBottomInset
+import io.github.yuxiximyxx.honortoolbox.RestartScopeAction
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.MiuixPage
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
@@ -81,6 +82,12 @@ internal fun BetterHeyboxScreen(
         MiuixPage(
             title = "小黑盒增强",
             onBack = onBack,
+            actions = {
+                RestartScopeAction(
+                    hosts = listOf("com.max.xiaoheihe"),
+                    label = "小黑盒",
+                )
+            },
             extras = {
                 HeyEditDialog(
                     req = editReq,

@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.yuxiximyxx.honortoolbox.RestartScopeAction
 import io.github.yuxiximyxx.honortoolbox.R
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Button
@@ -93,6 +94,12 @@ internal fun NightIconScreen(
                             Icon(imageVector = MiuixIcons.Back, contentDescription = null)
                         }
                     }
+                },
+                actions = {
+                    RestartScopeAction(
+                        hosts = listOf("com.hihonor.android.launcher"),
+                        label = "桌面",
+                    )
                 },
             )
         },

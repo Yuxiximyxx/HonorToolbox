@@ -131,6 +131,7 @@ fun CustomFoldersScreen(
     MiuixPage(
         title = "新建分类",
         onBack = onBack,
+        actions = { LibraryRestartAction() },
         extras = {
             FolderNameDialog(
                 show = creating,
@@ -239,6 +240,7 @@ fun FolderDetailScreen(
     MiuixPage(
         title = folder.name,
         onBack = onBack,
+        actions = { LibraryRestartAction() },
         extras = {
             FolderNameDialog(
                 show = renaming,

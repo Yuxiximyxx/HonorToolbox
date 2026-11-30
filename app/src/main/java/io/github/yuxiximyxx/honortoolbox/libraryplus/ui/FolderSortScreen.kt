@@ -1,9 +1,9 @@
 package io.github.yuxiximyxx.honortoolbox.libraryplus.ui
 
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,81 +11,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import io.github.yuxiximyxx.honortoolbox.RestartScopeAction
 import io.github.yuxiximyxx.honortoolbox.libraryplus.Const
 import io.github.yuxiximyxx.honortoolbox.libraryplus.LpConfig
 import io.github.yuxiximyxx.honortoolbox.libraryplus.StatusStore
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import java.util.Collections
 
-private val UpIcon: ImageVector by lazy {
-    ImageVector.Builder("Up", 24.dp, 24.dp, 24f, 24f).apply {
-        path(
-            fill = null,
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2.2f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        ) {
-            moveTo(5f, 15f)
-            lineTo(12f, 8f)
-            lineTo(19f, 15f)
-        }
-    }.build()
-}
-
-private val DownIcon: ImageVector by lazy {
-    ImageVector.Builder("Down", 24.dp, 24.dp, 24f, 24f).apply {
-        path(
-            fill = null,
-            stroke = SolidColor(Color.Black),
-            strokeLineWidth = 2.2f,
-            strokeLineCap = StrokeCap.Round,
-            strokeLineJoin = StrokeJoin.Round,
-        ) {
-            moveTo(5f, 9f)
-            lineTo(12f, 16f)
-            lineTo(19f, 9f)
-        }
-    }.build()
-}
-
-@Composable
-private fun MoveButtons(upEnabled: Boolean, downEnabled: Boolean, onUp: () -> Unit, onDown: () -> Unit) {
-    Row {
-        IconButton(onClick = onUp, enabled = upEnabled) {
-            Icon(
-                UpIcon,
-                contentDescription = "上移",
-                tint = if (upEnabled) MiuixTheme.colorScheme.onBackground else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-        }
-        IconButton(onClick = onDown, enabled = downEnabled) {
-            Icon(
-                DownIcon,
-                contentDescription = "下移",
-                tint = if (downEnabled) MiuixTheme.colorScheme.onBackground else MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            )
-        }
-    }
-}
-
-/** 文件夹排序：全部文件夹（建议 + 系统分类 + 新建分类）的显示顺序，点行进夹内排序 */
+/** 文件夹排序：全部文件夹（建议 + 系统分类 + 新建分类）的显示顺序，长按拖动排序，点行进夹内排序 */
 @Composable
 fun FolderSortScreen(
     cfg: LpConfig,
@@ -103,45 +45,62 @@ fun FolderSortScreen(
         return known.count { (cfg.mapping[it] ?: real[it]) == id && it !in cfg.hidden }
     }
 
-    fun move(id: Int, delta: Int) {
-        update { c ->
-            val list = c.effectiveFolderOrder().toMutableList()
-            val i = list.indexOf(id)
-            val j = i + delta
-            if (i < 0 || j !in list.indices) {
-                c
-            } else {
-                Collections.swap(list, i, j)
-                c.copy(folderOrder = list)
-            }
-        }
+    // 拖动期间用本地列表跟手，松手才落盘（folderOrder 格式与
+    // 原上移/下移逐步保存收敛到的结果一致，hook 侧读取不变）。
+    var localOrder by remember { mutableStateOf(order) }
+    val listState = rememberLazyListState()
+    val reorderState = rememberDragReorderState<Int>(
+        listState = listState,
+        indexBase = 1,
+        itemCount = { localOrder.size },
+        currentIndexOf = { localOrder.indexOf(it) },
+        onMove = { from, to ->
+            localOrder = localOrder.toMutableList().apply { add(to, removeAt(from)) }
+        },
+        onFinished = {
+            val finished = localOrder
+            update { c -> c.copy(folderOrder = finished) }
+        },
+    )
+    LaunchedEffect(order) {
+        if (reorderState.draggingKey == null) localOrder = order
     }
 
-    MiuixPage(title = "文件夹排序", onBack = onBack) {
-        item { SmallTitle("文件夹顺序 · 点文件夹排夹内应用") }
-        item {
-            Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
-                order.forEachIndexed { idx, id ->
-                    val count = memberCount(id)
-                    BasicComponent(
-                        title = cfg.displayName(id),
-                        summary = when {
-                            id == Const.SUGGEST_FOLDER_ID -> "系统建议文件夹" + if (count > 0) " · $count 个应用" else ""
-                            Const.isCustomFolderId(id) -> "新建分类 · $count 个应用"
-                            count > 0 -> "$count 个应用"
-                            else -> "点开排夹内应用"
-                        },
-                        endActions = {
-                            MoveButtons(
-                                upEnabled = idx > 0,
-                                downEnabled = idx < order.lastIndex,
-                                onUp = { move(id, -1) },
-                                onDown = { move(id, 1) },
-                            )
-                        },
-                        onClick = { open("sortapp:$id") },
-                    )
-                }
+    MiuixPage(
+        title = "文件夹排序",
+        onBack = onBack,
+        actions = {
+            RestartScopeAction(
+                hosts = listOf("com.hihonor.hiboard", "com.hihonor.android.launcher"),
+                label = "资源库",
+            )
+        },
+        listState = listState,
+    ) {
+        item { SmallTitle("文件夹顺序 · 长按拖动排序，点文件夹排夹内应用") }
+        items(localOrder, key = { it }) { id ->
+            val dragging = reorderState.isDragging(id)
+            val count = memberCount(id)
+            Card(
+                Modifier
+                    .padding(horizontal = 12.dp, vertical = 3.dp)
+                    .fillMaxWidth()
+                    .zIndex(if (dragging) 1f else 0f)
+                    .graphicsLayer { translationY = reorderState.offsetFor(id) }
+                    .dragReorder(reorderState, id)
+                    .then(if (dragging) Modifier else Modifier.animateItem()),
+            ) {
+                BasicComponent(
+                    title = cfg.displayName(id),
+                    summary = when {
+                        id == Const.SUGGEST_FOLDER_ID -> "系统建议文件夹" + if (count > 0) " · $count 个应用" else ""
+                        Const.isCustomFolderId(id) -> "新建分类 · $count 个应用"
+                        count > 0 -> "$count 个应用"
+                        else -> "点开排夹内应用"
+                    },
+                    endActions = { DragHandle() },
+                    onClick = { open("sortapp:$id") },
+                )
             }
         }
         if (cfg.folderOrder.isNotEmpty()) {
@@ -165,7 +124,7 @@ fun FolderSortScreen(
     }
 }
 
-/** 文件夹内排序：排单个文件夹里的应用顺序 */
+/** 文件夹内排序：排单个文件夹里的应用顺序，长按拖动排序 */
 @Composable
 fun FolderAppSortScreen(
     folderId: Int,
@@ -188,23 +147,39 @@ fun FolderAppSortScreen(
     }
     val ordered = cfg.effectiveAppOrder(folderId, base)
 
-    fun move(pkg: String, delta: Int) {
-        update { c ->
-            val list = c.effectiveAppOrder(folderId, base).toMutableList()
-            val i = list.indexOf(pkg)
-            val j = i + delta
-            if (i < 0 || j !in list.indices) {
-                c
-            } else {
-                Collections.swap(list, i, j)
-                c.withAppOrder(folderId, list)
-            }
-        }
+    // 拖动期间本地列表跟手，松手经 withAppOrder 落盘（格式不变）。
+    var localOrder by remember { mutableStateOf(ordered) }
+    val listState = rememberLazyListState()
+    val reorderState = rememberDragReorderState<String>(
+        listState = listState,
+        indexBase = 1,
+        itemCount = { localOrder.size },
+        currentIndexOf = { localOrder.indexOf(it) },
+        onMove = { from, to ->
+            localOrder = localOrder.toMutableList().apply { add(to, removeAt(from)) }
+        },
+        onFinished = {
+            val finished = localOrder
+            update { c -> c.withAppOrder(folderId, finished) }
+        },
+    )
+    LaunchedEffect(ordered) {
+        if (reorderState.draggingKey == null) localOrder = ordered
     }
 
-    MiuixPage(title = cfg.displayName(folderId), onBack = onBack) {
-        item { SmallTitle("夹内应用顺序 · 共 ${ordered.size} 个") }
-        if (ordered.isEmpty()) {
+    MiuixPage(
+        title = cfg.displayName(folderId),
+        onBack = onBack,
+        actions = {
+            RestartScopeAction(
+                hosts = listOf("com.hihonor.hiboard", "com.hihonor.android.launcher"),
+                label = "资源库",
+            )
+        },
+        listState = listState,
+    ) {
+        item { SmallTitle("夹内应用顺序 · 共 ${localOrder.size} 个，长按拖动排序") }
+        if (localOrder.isEmpty()) {
             item {
                 Card(Modifier.padding(horizontal = 12.dp, vertical = 3.dp).fillMaxWidth()) {
                     Text(
@@ -216,21 +191,22 @@ fun FolderAppSortScreen(
                 }
             }
         } else {
-            items(ordered, key = { it }) { pkg ->
-                val idx = ordered.indexOf(pkg)
-                Card(Modifier.padding(horizontal = 12.dp, vertical = 3.dp).fillMaxWidth()) {
+            items(localOrder, key = { it }) { pkg ->
+                val dragging = reorderState.isDragging(pkg)
+                Card(
+                    Modifier
+                        .padding(horizontal = 12.dp, vertical = 3.dp)
+                        .fillMaxWidth()
+                        .zIndex(if (dragging) 1f else 0f)
+                        .graphicsLayer { translationY = reorderState.offsetFor(pkg) }
+                        .dragReorder(reorderState, pkg)
+                        .then(if (dragging) Modifier else Modifier.animateItem()),
+                ) {
                     BasicComponent(
                         title = labelOf[pkg] ?: pkg,
                         summary = pkg,
                         startAction = { AppIcon(pkg, Modifier.padding(end = 12.dp)) },
-                        endActions = {
-                            MoveButtons(
-                                upEnabled = idx > 0,
-                                downEnabled = idx < ordered.lastIndex,
-                                onUp = { move(pkg, -1) },
-                                onDown = { move(pkg, 1) },
-                            )
-                        },
+                        endActions = { DragHandle() },
                         onClick = {},
                     )
                 }

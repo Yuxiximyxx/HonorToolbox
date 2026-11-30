@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.LocalLpBottomInset
+import io.github.yuxiximyxx.honortoolbox.RestartScopeAction
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.MiuixPage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -51,7 +52,16 @@ internal fun PalmPurifyScreen(
     }
 
     CompositionLocalProvider(LocalLpBottomInset provides bottomInset) {
-        MiuixPage(title = "掌盟净化", onBack = onBack) {
+        MiuixPage(
+            title = "掌盟净化",
+            onBack = onBack,
+            actions = {
+                RestartScopeAction(
+                    hosts = listOf("com.tencent.qt.qtl"),
+                    label = "掌盟",
+                )
+            },
+        ) {
             @Suppress("UNUSED_EXPRESSION") tick
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
