@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/HonorToolbox-1.11.5-release.apk
+          cp "$SRC" dist/HonorToolbox-1.11.6-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.5-release.apk
+          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.6-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,41 +66,28 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.5
-          name: 荣耀工具箱 1.11.5
+          tag_name: v1.11.6
+          name: 荣耀工具箱 1.11.6
           prerelease: false
           body: |
-            ## 荣耀工具箱 1.11.5
+            ## 荣耀工具箱 1.11.6
 
             ### 本版变化
 
-            修「图标日夜切换」点「立即应用」时状态显示
-            「下发失败：配置写入失败」（图标本体下发
-            正常、只有 config.txt 写不下去）：
+            应真机反馈，移除候选栏两端渐变条带
+            （v1.11.2 起的实验：颜色渐变与背景
+            模糊条带先后试过，真机呈现始终不达
+            预期）——建议芯片恢复为在滚动区边缘
+            直接裁切，与移植的 KeyFill 原始行为
+            一致。为条带引入的隐藏 API 豁免
+            （HiddenApiBypass）与依赖一并移除。
 
-            - 根因：落盘目录里若有删不掉的存量
-              config.txt（多为独立版 NightIcon 时代
-              留下的异主文件），新写入会被系统改名成
-              扩展名感知副本「config (1).txt」，而
-              回读校验与桌面读侧只认「config.txt (n)」
-              式命名——校验恒失败、每次必现。
-            - 修复：回读校验改为直接验刚写到的那份
-              文件；正本删不掉时改走原地覆写，不再被
-              存量文件堵死；文件名匹配同时认
-              「config.txt (n)」与「config (n).txt」
-              两种副本（图标 zip 文件同理）；写入
-              通道的异常从此打 logcat（tag：
-              NightIconStore），再出问题能直接定案。
+            内联填充其余功能（系统侧闸门、渲染
+            服务重定向、建议呈现、设置子页）与
+            1.11.5 完全相同；建议芯片的胶囊背景
+            样式未做改动。
 
-            其余功能与 1.11.4 完全相同。
+            ### 装后须知
 
-            ### 一次性人工步骤（装后先做，再点立即应用）
-
-            1. 先手动清空这个目录里的全部文件：
-               /sdcard/Download/HonorToolbox/nighticon/
-            2. 再回工具箱「系统」页 →「图标日夜切换」
-               子页，点「立即应用」。
-
-            把独立版时代的存量文件一次清干净；之后
-            正常使用不用再清。
+            装完强停一次微信输入法再看候选栏。
           files: dist/*.apk
