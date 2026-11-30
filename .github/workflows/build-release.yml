@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/HonorToolbox-1.11.2-release.apk
+          cp "$SRC" dist/HonorToolbox-1.11.3-blurtest-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.2-release.apk
+          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.3-blurtest-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,35 +66,52 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.2
-          name: 荣耀工具箱 1.11.2
+          tag_name: v1.11.3-blurtest
+          name: 荣耀工具箱 1.11.3-blurtest（试验构建）
+          prerelease: true
           body: |
-            ## 荣耀工具箱 1.11.2（修复候选栏两端渐变从未绘制）
+            ## 荣耀工具箱 1.11.3-blurtest（试验构建：候选栏两端渐变模糊）
 
-            ### 本版改动（只修内联填充候选栏渐变，其余未动）
+            ### 本版性质
 
-            v1.11.0 起实现的候选建议栏两端渐变淡出，
-            其实从未画出来过：渐变层建层时没给缓冲
-            尺寸，补尺寸的事务用 applyTransactionOnDraw
-            延迟到下一帧才生效，紧接着的同步 lockCanvas
-            只能扑空；失败又被静默吞掉、还冒充绘制
-            成功，高度不变便永不重试。本版只动渐变
-            这一处：
+            **试验构建，只验证一条技术路线，不是
+            正式版。**正式版仍是 1.11.2；本版在其
+            基础上只改了内联填充候选栏两端的消隐
+            方式，其余功能与 1.11.2 完全相同。
 
-            - 渐变层建层即定缓冲尺寸；高度变化时改
-              尺寸改为同步事务先生效、再绘制；
-            - 绘制成功才标记完成，失败不标记、留待
-              下一帧自动重试；
-            - 补 LSPosed 日志：渐变层 attach 成功与
-              绘制失败各一行，便于导出日志核对；
-            - 内联填充主链、系统侧形态与其余全部
-              功能均与 1.11.1 相同，未动。
+            ### 为什么做这个试验
 
-            **真机验收点**：QQ 登录页点账号/密码框、
-            建议溢出时，右端约 28dp 内芯片应溶进
-            工具栏底色（不再硬切）；把建议条向左滑
-            一段，左端出现同样渐变；深色模式再验
-            一遍；导出 LSPosed 日志应能看到
-            「Inline fade layers attached」一行，
-            且无「Inline fade draw failed」行。
+            颜色渐变路线已定案作废：微信候选栏的
+            底是渐变色而非纯色、无底色可取，深浅
+            判定又读错了信号源，1.11.2 在浅色下
+            画出两条黑带。改走「渐变模糊」：两端
+            各 6 条无缓冲条带，alpha 与模糊半径
+            自内向外递增，芯片滑到两端渐进变糊。
+            但模糊接口（SurfaceControl 的
+            setBackgroundBlurRadius）是系统隐藏
+            接口、公开 SDK 没有，本版靠 LSPosed
+            的 HiddenApiBypass 在输入法进程豁免
+            后反射调用——能不能成，要真机验三件
+            事：豁免是否生效、反射是否调通、荣耀
+            的合成器认不认这种子层模糊。
+
+            ### 装前须知
+
+            - 装好后**强停微信输入法**（或软重启）
+              才会加载新代码；
+            - LSPosed 作用域与 1.11.2 相同，不用改。
+
+            ### 验收方法
+
+            1. QQ 登录页点密码框、建议溢出时看
+               两端：芯片应**渐进变糊**地消隐、
+               **不应再有黑带**；建议条左右滑，
+               两端都验；
+            2. 导出 LSPosed 日志搜「Inline blur」，
+               应有三行：`hiddenapi bypass applied`、
+               `setBackgroundBlurRadius resolved+invoked`、
+               `Inline blur strips attached`；哪行
+               是 FAILED 或哪行缺失，把日志发回
+               来定案；
+            3. 深色模式下再瞥一眼两端效果。
           files: dist/*.apk
