@@ -47,6 +47,8 @@ import androidx.autofill.inline.common.TextViewStyle;
 import androidx.autofill.inline.common.ViewStyle;
 import androidx.autofill.inline.v1.InlineSuggestionUi;
 
+import de.robv.android.xposed.XposedBridge;
+
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -747,10 +749,20 @@ final class KeyboardInlineUi {
             if (fadeLeftLayer != null) {
                 return;
             }
-            SurfaceControl left = new SurfaceControl.Builder()
-                    .setName("Inline autofill fade left").build();
-            SurfaceControl right = new SurfaceControl.Builder()
-                    .setName("Inline autofill fade right").build();
+            // 建层即定缓冲尺寸：渐变层出生就要有可画的缓冲，否则
+            // 随后的同步 lockCanvas 必然扑空（v1.11.2 修复点 1）。
+            // 此处 attachSurface 已先 updateViewport()，高度可得。
+            int initialHeight = viewport.height();
+            SurfaceControl.Builder leftBuilder = new SurfaceControl.Builder()
+                    .setName("Inline autofill fade left");
+            SurfaceControl.Builder rightBuilder = new SurfaceControl.Builder()
+                    .setName("Inline autofill fade right");
+            if (initialHeight > 0) {
+                leftBuilder.setBufferSize(fadeWidth, initialHeight);
+                rightBuilder.setBufferSize(fadeWidth, initialHeight);
+            }
+            SurfaceControl left = leftBuilder.build();
+            SurfaceControl right = rightBuilder.build();
             try (SurfaceControl.Transaction transaction = root.buildReparentTransaction(left)) {
                 if (transaction == null) {
                     left.release();
@@ -769,6 +781,7 @@ final class KeyboardInlineUi {
             fadeLeftLayer = left;
             fadeRightLayer = right;
             fadeDrawnHeight = -1;
+            XposedBridge.log("Inline fade layers attached (h=" + initialHeight + ")");
             updateFadeLayers(root);
         }
 
@@ -795,14 +808,19 @@ final class KeyboardInlineUi {
                 return;
             }
             if (fadeDrawnHeight != height) {
+                // 改尺寸必须同步生效后再画：applyTransactionOnDraw 要
+                // 等下一次 draw 才应用，紧接着同步 lockCanvas 只能
+                // 扑空——这是渐变从未画出的根因（v1.11.2 修复点 2）。
                 try (SurfaceControl.Transaction transaction = new SurfaceControl.Transaction()) {
                     transaction.setBufferSize(fadeLeftLayer, fadeWidth, height)
-                            .setBufferSize(fadeRightLayer, fadeWidth, height);
-                    root.applyTransactionOnDraw(transaction);
+                            .setBufferSize(fadeRightLayer, fadeWidth, height)
+                            .apply();
                 }
-                drawFade(fadeLeftLayer, true, height);
-                drawFade(fadeRightLayer, false, height);
-                fadeDrawnHeight = height;
+                boolean leftDrawn = drawFade(fadeLeftLayer, true, height);
+                boolean rightDrawn = drawFade(fadeRightLayer, false, height);
+                if (leftDrawn && rightDrawn) {
+                    fadeDrawnHeight = height;
+                }
                 geometryChanged = true;
             }
             if (geometryChanged || showLeft != fadeLeftShown || showRight != fadeRightShown) {
@@ -819,10 +837,14 @@ final class KeyboardInlineUi {
             fadeViewport.set(viewport);
         }
 
-        private void drawFade(SurfaceControl layer, boolean left, int height) {
+        private boolean drawFade(SurfaceControl layer, boolean left, int height) {
             Surface surface = new Surface(layer);
             try {
                 Canvas canvas = surface.lockCanvas(null);
+                if (canvas == null) {
+                    XposedBridge.log("Inline fade draw failed: lockCanvas returned null");
+                    return false;
+                }
                 try {
                     canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
                     Paint paint = new Paint();
@@ -834,8 +856,14 @@ final class KeyboardInlineUi {
                 } finally {
                     surface.unlockCanvasAndPost(canvas);
                 }
-            } catch (Throwable ignored) {
-                // 渐变层画不出时保持不可见即可，不影响芯片本体。
+                return true;
+            } catch (Throwable t) {
+                // 画不出只记一行日志并返回 false：fadeDrawnHeight 不
+                // 置位，下一帧 OnPreDraw 会自动重试（v1.11.2 修复点
+                // 3/4；旧实现吞异常还冒充成功、永不重试）。
+                XposedBridge.log("Inline fade draw failed: "
+                        + t.getClass().getSimpleName() + ": " + t.getMessage());
+                return false;
             } finally {
                 surface.release();
             }
