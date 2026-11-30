@@ -85,7 +85,7 @@ fun RestartScopeAction(
                 val msg = when {
                     okCount == results.size -> "已重启$label"
                     okCount > 0 -> "已重启$label（${results.size - okCount} 个宿主失败）"
-                    else -> "重启$label失败，请到系统设置里手动强停"
+                    else -> "重启${label}失败，请到系统设置里手动强停"
                 }
                 Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
             }
