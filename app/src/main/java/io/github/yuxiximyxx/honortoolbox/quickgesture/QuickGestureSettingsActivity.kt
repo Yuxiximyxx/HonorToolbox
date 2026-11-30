@@ -75,7 +75,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 快服务、即时生效。写盘失败在页面上明示「同步失败」，
  * 不静默（HonorShadeClock 戳记通道的教训）。
  *
- * v1.1.0：原独立 Activity 已并入工具箱单 Activity 宿主，本页
+ * v1.1.0：原独立 Activity 已并入魔方单 Activity 宿主，本页
  * 是「系统」页内的子页（[QuickGestureScreen]），主题与
  * 状态栏图标明暗由宿主统一提供；本页原本没有 onCreate 级
  * 配置绑定（组合时读偏好 + 首组合落盘自愈），维持原样。
@@ -178,7 +178,7 @@ internal fun QuickGestureScreen(onExit: () -> Unit, bottomInset: Dp = 0.dp) {
     // 通道状态行（v1.6.5）：最近一次保存的本地结果——文件与
     // Settings.Global 两条写通道各自动作如何，页面上直接可
     // 见，下轮排查不用再导日志（hook 侧实际读哪条由其 diag
-    // 的 source 字段记，provider 通道不需要工具箱写什么）。
+    // 的 source 字段记，provider 通道不需要魔方写什么）。
     var channelLine by remember { mutableStateOf<String?>(null) }
 
     /** 一次写通道的结果统一回填：错误提示 + 通道状态行。 */
@@ -442,7 +442,7 @@ private fun HomePage(
             Card(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     "1. 在荣耀快服务里打开「荣耀快服务快捷手势」（快服务的设置 → 手势设置）。\n" +
-                        "2. 在 LSPosed 里给荣耀工具箱勾选「荣耀快服务」作用域；然后回工具箱首页，在「重启作用域」里点「强停快服务」让它生效。\n" +
+                        "2. 在 LSPosed 里给魔方勾选「荣耀快服务」作用域；然后回魔方首页，在「重启作用域」里点「强停快服务」让它生效。\n" +
                         "3. 在这里打开改向开关、选好目标。改目标即时生效，不用重启。",
                     fontSize = 13.sp,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),

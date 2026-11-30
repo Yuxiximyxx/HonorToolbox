@@ -36,7 +36,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /**
  * 「小黑盒增强」设置子页（v1.7.0 合入，原 BetterHeybox 独立
  * 模块）：原模块的设置入口只在小黑盒软件内（通用设置页顶部
- * 插入的内嵌面板），小乐点名在工具箱里也给一个设置界面。
+ * 插入的内嵌面板），小乐点名在魔方里也给一个设置界面。
  * 本页把原内嵌面板的全部持久化设置项按同样的功能分组摆齐，
  * 键名、默认值、生效语义与原模块一致，读写走
  * [HeyboxSettingsStore] 镜像 + [BetterHeyboxConfigProvider]
@@ -471,7 +471,7 @@ internal fun BetterHeyboxScreen(
                     HeySwitch("详细日志", "关闭时只记错误日志；开启后记录全部并附带帖子信息", App.KEY_VERBOSE_LOG, bump)
                     Text(
                         "日志查看/清除/导出、配置导入/导出在小黑盒内的设置面板里操作；" +
-                            "原「重载模块」在工具箱形态下以强停并重开小黑盒代替。",
+                            "原「重载模块」在魔方形态下以强停并重开小黑盒代替。",
                         modifier = Modifier.padding(16.dp),
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         style = MiuixTheme.textStyles.body2,

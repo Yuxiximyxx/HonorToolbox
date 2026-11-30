@@ -76,7 +76,7 @@ internal fun InlineFillScreen(
                         },
                     )
                     Text(
-                        "需要在 LSPosed 里给工具箱勾上「系统框架」和对应输入法的作用域；开关切换后重启输入法进程生效，首次启用需软重启一次让系统框架侧就位。装好本版后请停用独立版 KeyFill 与 WeTypeInline，避免双重 hook。系统侧闸门常开无害；关闭总开关后重启输入法即停止出建议。",
+                        "需要在 LSPosed 里给魔方勾上「系统框架」和对应输入法的作用域；开关切换后重启输入法进程生效，首次启用需软重启一次让系统框架侧就位。装好本版后请停用独立版 KeyFill 与 WeTypeInline，避免双重 hook。系统侧闸门常开无害；关闭总开关后重启输入法即停止出建议。",
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         style = MiuixTheme.textStyles.body2,

@@ -179,7 +179,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
- * 荣耀工具箱单一宿主。v1.2.0 按小乐拍板的信息架构重排：
+ * 魔方单一宿主。v1.2.0 按小乐拍板的信息架构重排：
  * 底栏四栏「首页 / 系统 / 应用 / 设置」。
  *
  * - 首页：纯状态总览（已启用功能数、机型、系统、版本，全部
@@ -385,7 +385,7 @@ private fun ToolboxHost(
     var moduleActive by remember { mutableStateOf(ModuleActivation.isActive()) }
     // 激活状态文件（任一宿主进程的 hook 加载时写，见
     // ActivationStatus）：与自检标记双信号取或。标记要
-    // LSPosed 勾工具箱自身作用域才命中，用户只勾「推荐
+    // LSPosed 勾魔方自身作用域才命中，用户只勾「推荐
     // 应用」时命不中——文件信号兜底；文件 versionCode
     // 落后于本版说明宿主里跑的还是旧版 hook（中间态）。
     var activationFile by remember { mutableStateOf<ActivationStatus.FileInfo?>(null) }
@@ -769,7 +769,7 @@ private val DOCK_HALO_LAYERS: List<Pair<Float, Float>> = listOf(
     3.75f to 0.085f, 4.5f to 0.062f, 5.25f to 0.045f, 6f to 0.033f,
 )
 
-/** 双峰边缘的四段垂直渐变刷（泥坛 dockRimBrush；工具箱无高光微调，系数恒 1）。 */
+/** 双峰边缘的四段垂直渐变刷（泥坛 dockRimBrush；魔方无高光微调，系数恒 1）。 */
 private fun dockRimBrush(surround: DockSurround, factor: Float): Brush {
     val top = surround.rimTop.copy(
         alpha = (surround.rimTop.alpha * factor).coerceAtMost(1f),
@@ -824,10 +824,10 @@ private fun DrawScope.drawDockHalo(haloBase: Color) {
  *   栏并导航）；按压时药丸透镜放大（折射 10/14 ×
  *   pressProgress，色散开），胶囊整体橡皮筋平移（4dp
  *   EaseOut 上限）并绽放（上限 +5%）。
- * - 与泥坛的取舍（工具箱标签常显口径优先）：泥坛的可见行
+ * - 与泥坛的取舍（魔方标签常显口径优先）：泥坛的可见行
  *   标签随药丸接近才长出/淡入，且药丸采样的是页面 +
  *   tabsBackdrop 强调色副本的组合纹理——被药丸盖住的选中
- *   字形只能经药丸纹理到达屏幕。工具箱四栏标签必须常显，
+ *   字形只能经药丸纹理到达屏幕。魔方四栏标签必须常显，
  *   若照搬组合采样，可见行字形与副本字形会在药丸滑动时
  *   错位重影。故本版舍弃 tabsBackdrop 副本：药丸只采样
  *   页面 backdrop 做透镜，可见行（图标 + 文字常显、字形色
@@ -1151,7 +1151,7 @@ private fun FloatingGlassBar(
                         }
                         .then(pillModifier),
                 )
-                // 可见行：图标 + 文字常显（工具箱既有口径），画在
+                // 可见行：图标 + 文字常显（魔方既有口径），画在
                 // 药丸之上保证字形不被透镜/薄膜压沉；条目只带
                 // 语义（无指针输入），点按与拖动都由手势层经
                 // 手势机统一处理（泥坛 DockItem 同款分工）。
@@ -1217,7 +1217,7 @@ private fun FloatingGlassBar(
  * 时是橙色中间态），作用域个数读模块声明的作用域数组；
  * 整卡可点、点一下直接打开 LSPosed 管理器（小乐
  * v1.2.1 点名要的）。其下两张并排小卡（已启用功
- * 能数、工具箱版本）；再下是「本机信息」卡（机型/系统版
+ * 能数、魔方版本）；再下是「本机信息」卡（机型/系统版
  * 本/Android 版本/内核版本，全是真读的系统值）；「重启
  * 作用域」三行收进一张卡、行间细分割线、点行即执行——
  * 全应用唯一的重启入口（右上角按钮与底部弹窗已撤除）；
@@ -1249,7 +1249,7 @@ private fun HomeScreen(
         contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             SmallTopAppBar(
-                title = "荣耀工具箱",
+                title = "魔方 MagicCube",
                 color = Color.Transparent,
             )
         },
@@ -1314,7 +1314,7 @@ private fun HomeScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                // ── 两张并排小卡：已启用功能 / 工具箱版本 ──
+                // ── 两张并排小卡：已启用功能 / 魔方版本 ──
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1356,7 +1356,7 @@ private fun HomeScreen(
                     ) {
                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
                             Text(
-                                text = "工具箱版本",
+                                text = "魔方版本",
                                 fontSize = 12.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             )
@@ -1430,7 +1430,7 @@ private fun HomeScreen(
                 Spacer(Modifier.height(20.dp))
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        "从旧模块换过来？装上荣耀工具箱后，请在 LSPosed 里停用或卸载原来的同名模块，避免同一功能被挂两遍。",
+                        "从旧模块换过来？装上魔方后，请在 LSPosed 里停用或卸载原来的同名模块，避免同一功能被挂两遍。",
                         fontSize = 13.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -1565,7 +1565,7 @@ private data class ScopeGroup(val title: String, val hosts: List<ScopeHost>)
 
 /**
  * 分组与宿主全清单。数据源 = 清单里的 xposedscope 全量
- * 22 项去掉工具箱自身（自身包名只是激活自检标记、不是任何
+ * 22 项去掉魔方自身（自身包名只是激活自检标记、不是任何
  * 功能的 hook 宿主，不列），其余 21 个宿主按功能分组；同一
  * 宿主被多个功能用时在各组里都列（药师同款做法）：
  * - 通知中心主题：systemui 本体 + launcher 只读探针
@@ -2175,7 +2175,7 @@ private fun SettingsScreen(
                 Card(modifier = Modifier.fillMaxWidth()) {
                     BasicComponent(
                         title = "软件主题",
-                        summary = "只影响荣耀工具箱自己的界面",
+                        summary = "只影响魔方自己的界面",
                     )
                     ThemeModeRow(
                         title = "跟随系统",

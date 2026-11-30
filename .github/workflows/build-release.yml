@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/HonorToolbox-1.11.6-release.apk
+          cp "$SRC" dist/MagicCube-1.11.7-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.6-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.7-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,28 +66,21 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.6
-          name: 荣耀工具箱 1.11.6
+          tag_name: v1.11.7
+          name: 魔方 MagicCube 1.11.7
           prerelease: false
           body: |
-            ## 荣耀工具箱 1.11.6
+            ## 魔方 MagicCube 1.11.7
 
             ### 本版变化
 
-            应真机反馈，移除候选栏两端渐变条带
-            （v1.11.2 起的实验：颜色渐变与背景
-            模糊条带先后试过，真机呈现始终不达
-            预期）——建议芯片恢复为在滚动区边缘
-            直接裁切，与移植的 KeyFill 原始行为
-            一致。为条带引入的隐藏 API 豁免
-            （HiddenApiBypass）与依赖一并移除。
+            **更名**：原「荣耀工具箱」因与他人
+            项目重名，自本版起更名为「魔方
+            MagicCube」，仓库同步改名，并换上
+            全新图标。
 
-            内联填充其余功能（系统侧闸门、渲染
-            服务重定向、建议呈现、设置子页）与
-            1.11.5 完全相同；建议芯片的胶囊背景
-            样式未做改动。
-
-            ### 装后须知
-
-            装完强停一次微信输入法再看候选栏。
+            仅更名：功能、设置、作用域、数据
+            全部保留，包名与签名不变，直接
+            覆盖安装即可，装完无需重新设置，
+            LSPosed 作用域也不用重勾。
           files: dist/*.apk

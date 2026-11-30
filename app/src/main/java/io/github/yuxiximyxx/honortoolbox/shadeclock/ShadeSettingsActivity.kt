@@ -75,8 +75,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 开关（默认开，stamp 第 8 行，锁屏/控制中心/通知中心三处统管）；
  * v2.0.12 加「重启系统界面」按钮（写 restart.txt 请求标记，
  * SystemUI 侧看守读到后结束自己进程被系统拉起，等同强停、
- * 不依赖 root，省得每次验版手动强停）。工具箱 v1.0.1 起该
- * 按钮撤出本页、集中到工具箱首页的「重启作用域」列表（写
+ * 不依赖 root，省得每次验版手动强停）。魔方 v1.0.1 起该
+ * 按钮撤出本页、集中到魔方首页的「重启作用域」列表（写
  * restart.txt 的实现不变，仍是 ThemeStore.writeRestartRequest）。
  * 覆盖层相关设置经 stamp.txt（公共 Download 目录）传给 SystemUI
  * 侧，切换免强停；字号仍走 SharedPreferences「settings」，由 hook
@@ -86,12 +86,12 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 分组被小乐以「不 miuix、不美观」否决；miuix 0.8.8 本身也
  * 没有官方折叠/可展开分节组件）——主页只留版本说明卡、一列
  * SuperArrow 入口（主题管理/位置/显示与开关/原系统头部/说
- * 明）与一行重启提示（入口在工具箱首页「重启作用域」），每组点进独立子页
+ * 明）与一行重启提示（入口在魔方首页「重启作用域」），每组点进独立子页
  * （SmallTopAppBar+返回、Card 分组、组件全用 miuix 词汇）。
  * 设置项、存储键、戳记格式一律未动；v2.0.24 的 ui_section_*
  * 展开状态键弃用、打开时清掉。
  *
- * 工具箱 v1.1.0：原独立 Activity 已并入工具箱单 Activity 宿主，
+ * 魔方 v1.1.0：原独立 Activity 已并入魔方单 Activity 宿主，
  * 本页是「通知中心」栏整页（[ShadeSettingsScreen]），内部二级
  * 页结构不变；栏根页不再有返回箭头（原 Activity 时期根页返回
  * 是 finish）。原 onCreate 里的 makePrefsReadable 已迁移到
@@ -692,7 +692,7 @@ internal fun ShadeSettingsScreen(
                                     onCheckedChange = { saveCardMode(it) },
                                 )
                                 Text(
-                                    "放进通知中心的是新建的卡片实例、不是桌面那张的克隆：天气、日历这类绑上就出内容；文字、联系人这类带配置的卡本版只绑不配、显示默认内容。改完开关或选完卡，下拉一次通知中心即生效（不行就回工具箱首页、用右上角重启菜单里的「重启系统界面」）。高度特别大的卡会把通知挤下去很多，选卡时留意尺寸。",
+                                    "放进通知中心的是新建的卡片实例、不是桌面那张的克隆：天气、日历这类绑上就出内容；文字、联系人这类带配置的卡本版只绑不配、显示默认内容。改完开关或选完卡，下拉一次通知中心即生效（不行就回魔方首页、用右上角重启菜单里的「重启系统界面」）。高度特别大的卡会把通知挤下去很多，选卡时留意尺寸。",
                                     fontSize = 13.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier.padding(vertical = 8.dp),
@@ -893,7 +893,7 @@ internal fun ShadeSettingsScreen(
                                     modifier = Modifier.padding(top = 12.dp),
                                 )
                                 Text(
-                                    "字号只对原系统头部模式有效，改完回工具箱首页、点右上角重启菜单里的「重启系统界面」即可生效。",
+                                    "字号只对原系统头部模式有效，改完回魔方首页、点右上角重启菜单里的「重启系统界面」即可生效。",
                                     fontSize = 13.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier.padding(top = 8.dp),
@@ -915,7 +915,7 @@ internal fun ShadeSettingsScreen(
                                     color = MiuixTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    "字号滑杆只对原系统头部模式有效，改完回工具箱首页、点右上角重启菜单里的「重启系统界面」即可生效（等同强停，不用重启手机）。",
+                                    "字号滑杆只对原系统头部模式有效，改完回魔方首页、点右上角重启菜单里的「重启系统界面」即可生效（等同强停，不用重启手机）。",
                                     fontSize = 14.sp,
                                     color = MiuixTheme.colorScheme.onSurface,
                                     modifier = Modifier.padding(top = 8.dp),
@@ -927,7 +927,7 @@ internal fun ShadeSettingsScreen(
                                     modifier = Modifier.padding(top = 8.dp),
                                 )
                                 Text(
-                                    "关掉工具箱首页的「通知中心主题」开关，或在 LSPosed 里停用荣耀工具箱，再强停一次系统界面，通知中心即恢复原样。诊断日志在 /sdcard/Download/shadeclock_probe.log，主题资产在 /sdcard/Download/HonorToolbox/shadeclock/themes/。",
+                                    "关掉魔方首页的「通知中心主题」开关，或在 LSPosed 里停用魔方，再强停一次系统界面，通知中心即恢复原样。诊断日志在 /sdcard/Download/shadeclock_probe.log，主题资产在 /sdcard/Download/HonorToolbox/shadeclock/themes/。",
                                     fontSize = 14.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier.padding(top = 8.dp),
@@ -938,7 +938,7 @@ internal fun ShadeSettingsScreen(
 
                     else -> {
                         // 主页：版本说明卡 + SuperArrow 入口列 +
-                        // 一行重启提示（按钮已集中到工具箱首页
+                        // 一行重启提示（按钮已集中到魔方首页
                         // 右上角，v1.0.1）。
                         SmallTitle(
                             text = "主题时钟",
@@ -1012,7 +1012,7 @@ internal fun ShadeSettingsScreen(
                             }
                         }
                         Text(
-                            "需要重启系统界面时（比如改了原头部字号），回工具箱首页，在「重启作用域」里点「重启系统界面」。",
+                            "需要重启系统界面时（比如改了原头部字号），回魔方首页，在「重启作用域」里点「重启系统界面」。",
                             fontSize = 13.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(start = 4.dp, top = 16.dp, end = 4.dp),

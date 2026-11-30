@@ -24,10 +24,10 @@ import top.yukonga.miuix.kmp.icon.extended.Back
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 关于页：版本与来源致谢。荣耀工具箱由小乐自己的几个单功能
+ * 关于页：版本与来源致谢。魔方由小乐自己的几个单功能
  * 模块合并而来，来源模块名只在这里出现。
  *
- * v1.1.0：原独立 Activity 已并入工具箱单 Activity 宿主，本页
+ * v1.1.0：原独立 Activity 已并入魔方单 Activity 宿主，本页
  * 是从首页底部入口进的栏外页（不进底栏），内容不变。
  */
 @Composable
@@ -61,7 +61,7 @@ internal fun AboutScreen(onBack: () -> Unit) {
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
-                        Text("荣耀工具箱", fontSize = 17.sp)
+                        Text("魔方 MagicCube", fontSize = 17.sp)
                         Text(
                             "版本 ${BuildConfig.VERSION_NAME} · 为荣耀 MagicOS 做的功能合集，设置按使用场景分组，功能之间互不影响、可以单独开关。",
                             fontSize = 13.sp,

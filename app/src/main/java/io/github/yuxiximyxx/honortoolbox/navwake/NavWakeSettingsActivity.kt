@@ -40,14 +40,14 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
- * 「手势与唤醒 → 长按导航条唤醒」设置页（工具箱统一 MIUIX 呈现）。
+ * 「手势与唤醒 → 长按导航条唤醒」设置页（魔方统一 MIUIX 呈现）。
  *
  * 设置项与原 NavWake 设置页逐项一致（功能/默认值/落盘语义不变）：
  * 启用重定向（默认开）、单击导航条返回（默认关）、可唤起的应用（多选）、
  * 默认目标（点选/清除）、拦截说明、诊断（探针模式/作用域/日志路径/复制）。
  * 写入路径与原版同构：本地镜像 prefs + 同步落盘 navwake.txt（原版是远程 prefs）。
  *
- * v1.1.0：原独立 Activity 已并入工具箱单 Activity 宿主，本页
+ * v1.1.0：原独立 Activity 已并入魔方单 Activity 宿主，本页
  * 是「系统」页内的子页（[NavWakeScreen]，选应用页仍是
  * 页内子页）；原 onCreate 里的 NavConfig.bind(镜像偏好) +
  * onChanged 落盘回调已迁移到宿主 MainActivity.onCreate，
@@ -109,7 +109,7 @@ internal fun NavWakeScreen(onBack: () -> Unit, bottomInset: Dp = 0.dp) {
                                 summary = "关闭后完全恢复原 YOYO 行为，可随时打开"
                             )
                             BasicComponent(
-                                summary = "改完这个开关，要回工具箱首页，在「重启作用域」里点「重启系统界面」才会生效"
+                                summary = "改完这个开关，要回魔方首页，在「重启作用域」里点「重启系统界面」才会生效"
                             )
                         }
                     }

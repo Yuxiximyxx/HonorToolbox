@@ -82,7 +82,7 @@ import java.util.Locale
  *
  * 与原版的差异：原独立版配置不迁移——镜像偏好从空开始，
  * 首次打开子页时按原默认值整份播种（[Cfg.resetAll] 的写集
- * 即全默认）；原版的「重启系统界面」按钮不另造，工具箱首
+ * 即全默认）；原版的「重启系统界面」按钮不另造，魔方首
  * 页已有同能力入口，子页底部只留一行说明。
  */
 
@@ -275,7 +275,7 @@ private fun LpHomePage(
             Card(modifier = Modifier.fillMaxWidth()) {
                 SuperSwitch(
                     title = "总开关",
-                    summary = "开启后快捷面板由工具箱接管，关掉即完全交还给系统",
+                    summary = "开启后快捷面板由魔方接管，关掉即完全交还给系统",
                     checked = master,
                     onCheckedChange = { Cfg.write(context, Cfg.K_MASTER, it); bump() },
                 )
@@ -359,7 +359,7 @@ private fun LpHomePage(
 
             Spacer(Modifier.height(16.dp))
             Text(
-                "修改即时生效，不需要重启，回锁屏划一下就能看到效果。如需重启系统界面，用工具箱首页的「重启系统界面」。\n" +
+                "修改即时生效，不需要重启，回锁屏划一下就能看到效果。如需重启系统界面，用魔方首页的「重启系统界面」。\n" +
                     "原独立版 LockPanel 的配置不迁移，这里是按原默认值重新播种的一份；装好本版后请停用独立版，避免双重 hook。",
                 fontSize = 12.sp,
                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
