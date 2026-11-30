@@ -58,8 +58,10 @@ import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassHook
  *   lockpanel/LockPanelHook）。
  * - android（系统框架 / system_server）：内联填充的系统侧
  *   （KeyFill + WeTypeInline 渲染层，v1.11.0 合入；
- *   InputMethodInfo 闸门翻转 + 样式替换 + 渲染服务重定向，
- *   总开关走 Provider 直供门控，见 inlinefill/InlineFillHook）。
+ *   InputMethodInfo 闸门翻转 + 样式替换 + 渲染服务重定向；
+ *   系统侧无门控、无条件安装且绝不读 Provider——启动早期
+ *   同步 binder 调用会堵死主线程，v1.11.1 修复定案；
+ *   总开关只管输入法侧，见 inlinefill/InlineFillHook）。
  * - com.tencent.wetype / com.xiaomi.type /
  *   com.sohu.inputmethod.sogou / com.baidu.input /
  *   com.iflytek.inputmethod / com.bytedance.android.doubaoime：
@@ -90,8 +92,8 @@ class ToolboxHook : IXposedHookLoadPackage, IXposedHookInitPackageResources {
         when (lpparam.packageName) {
             "android" -> {
                 // 内联填充（KeyFill 合入，v1.11.0）：系统框架侧——
-                // 闸门翻转/样式替换/渲染服务重定向，总开关
-                // Provider 门控在 InlineFillHook 内处理
+                // 闸门翻转/样式替换/渲染服务重定向，无条件
+                // 安装、系统侧不读 Provider（v1.11.1 定案）
                 InlineFillHook.installSystem(lpparam)
             }
             "com.android.systemui" -> {

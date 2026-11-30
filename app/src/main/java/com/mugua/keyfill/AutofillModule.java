@@ -13,7 +13,6 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Executable;
 import java.lang.reflect.Field;
 import java.util.Map;
-import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -31,11 +30,14 @@ import java.util.function.Function;
  *   claimProcess 对应 onModuleLoaded 的进程认领、
  *   installInIme 对应 onPackageReady 的目标分支；
  * - hook 注册经 KfHook 落到传统 Xposed API（见其类头）；
- * - 总开关门控：闸门翻转的拦截体内经 gate 现读（工具箱
- *   配置 Provider 直供，读不到按默认开）——装机时若已明确
- *   读到「关」，InlineFillHook 根本不会调 installSystemServer；
- *   输入法侧由 InlineFillHook 在 Application.onCreate 后拉
- *   快照门控通过才调 installInIme；
+ * - 总开关门控只在输入法侧：InlineFillHook 在
+ *   Application.onCreate 后拉快照门控，通过才调
+ *   installInIme。系统侧不门控（v1.11.1 起）：v1.11.0 曾
+ *   在系统侧安装期与闸门拦截体内同步读配置 Provider，
+ *   system_server 启动早期同步 binder 调用堵死主线程、
+ *   软重启必现「用户界面无响应」；闸门只是给登记输入法
+ *   置一个布尔字段、没有输入法侧接线就不会出建议，
+ *   常开无害，installSystemServer 恢复原版无条件形态；
  * - HyperPasskey（小米 HyperOS 专用线）与诊断版
  *   InlineTraceHooks 不随合入带入（同路线 A 合并版口径）。
  */
@@ -45,24 +47,10 @@ public final class AutofillModule {
     private KeyboardTarget target;
     private Class<?> keyboardLifecycleType;
     private KeyboardInlineUi keyboardUi;
-    private BooleanSupplier gate = () -> true;
 
     /** libxposed 的 hook 入口在传统 API 上的等价物（见 KfHook）。 */
     public KfHook.HookBuilder hook(Executable member) {
         return KfHook.hook(member);
-    }
-
-    /** 总开关（工具箱侧注入；默认开）。 */
-    public void setGate(BooleanSupplier gate) {
-        this.gate = gate;
-    }
-
-    private boolean enabled() {
-        try {
-            return gate.getAsBoolean();
-        } catch (Throwable t) {
-            return true;
-        }
     }
 
     /** 系统框架侧安装（原 onSystemServerStarting）。 */
@@ -72,13 +60,11 @@ public final class AutofillModule {
             for (Constructor<?> constructor : InputMethodInfo.class.getDeclaredConstructors()) {
                 hook(constructor).intercept(chain -> {
                     Object result = chain.proceed();
-                    if (enabled()) {
-                        InputMethodInfo ime = (InputMethodInfo) chain.getThisObject();
-                        for (KeyboardTarget keyboard : KeyboardTarget.values()) {
-                            if (keyboard.serviceId.equals(ime.getId())) {
-                                inlineEnabled.setBoolean(ime, true);
-                                break;
-                            }
+                    InputMethodInfo ime = (InputMethodInfo) chain.getThisObject();
+                    for (KeyboardTarget keyboard : KeyboardTarget.values()) {
+                        if (keyboard.serviceId.equals(ime.getId())) {
+                            inlineEnabled.setBoolean(ime, true);
+                            break;
                         }
                     }
                     return result;

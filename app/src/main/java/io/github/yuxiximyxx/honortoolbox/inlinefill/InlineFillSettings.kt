@@ -36,7 +36,8 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 不再走系统下拉。原 KeyFill 的管理端 UI 与内置测试页不
  * 搬入，本页只有总开关、已适配输入法状态与重启入口；
  * 配置走 [InlineFillStore] 镜像 + [InlineFillConfigProvider]
- * 直供系统框架与各输入法进程。
+ * 直供各输入法进程（总开关只管输入法侧；系统框架侧不读
+ * 配置、闸门常开，见 InlineFillHook 类头）。
  */
 private val INLINE_FILL_IMES: List<Pair<String, String>> = listOf(
     "微信输入法" to "com.tencent.wetype",
@@ -75,7 +76,7 @@ internal fun InlineFillScreen(
                         },
                     )
                     Text(
-                        "需要在 LSPosed 里给工具箱勾上「系统框架」和对应输入法的作用域；开关切换后重启输入法进程生效，首次启用需软重启一次让系统框架侧就位。装好本版后请停用独立版 KeyFill 与 WeTypeInline，避免双重 hook。",
+                        "需要在 LSPosed 里给工具箱勾上「系统框架」和对应输入法的作用域；开关切换后重启输入法进程生效，首次启用需软重启一次让系统框架侧就位。装好本版后请停用独立版 KeyFill 与 WeTypeInline，避免双重 hook。系统侧闸门常开无害；关闭总开关后重启输入法即停止出建议。",
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         style = MiuixTheme.textStyles.body2,
