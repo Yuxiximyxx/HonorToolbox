@@ -51,6 +51,7 @@ internal object SearchHooks {
         hookScopeMmkv()
         hookScopeList(resolveScopeMethod(lpparam))
         hookTabs()
+        hookTabDataFilter()
         hookEngine()
         hookExternalBrowser()
         HookConfig.addListener { hiddenIds = null }
@@ -485,12 +486,12 @@ internal object SearchHooks {
      * 结果页 = 标签栏（ResultModel$Tab，TabStrategy 渲染）+ 内容 ViewPager2（ResultModel$TabContent，TabContentStrategy 渲染）。
      * 两者构造参数都是 (Query, TabModel 选中项, List<TabModel> 全部标签, padding[, boolean])。
      * - 只看本机（onlyLocal）：两个列表都只留 id=0（本机），选中项改成本机 → 内容页只有
-     *   本机一页；标签行由下方 TabStrategy hook 隐藏（见该处注释的版本沿革：
-     *   v1.11.10 只置 itemView GONE 留下空白带，v1.11.11 改为对行根视图
-     *   GONE + 高度/边距置零）。
+     *   本机一页；标签行主路由数据侧剔除（hookTabDataFilter），TabStrategy
+     *   行内层 GONE 隐藏只是保底（见该处注释的版本沿革）。
      *   历史教训：v1.11.7 的旧实现用折叠引擎隐藏标签行（GONE + 高度/边距置零 +
      *   collapsed 注册表 + 进程级 setVisibility 钉死），与新版宿主本机页的嵌套
-     *   滚动 + 异步楼层加载冲突，结果页半渲染且滑不动；v1.11.9 曾改成只切选中、
+     *   滚动 + 异步楼层加载冲突，结果页半渲染且滑不动；v1.11.11 改对行根单独
+     *   置零同样复现断裂——该行布局任何形式都动不得。v1.11.9 曾改成只切选中、
      *   保留标签，但小乐明确只要无标签的本机结果，v1.11.10 起恢复裁剪。
      * - 否则按 hideTabs 去掉指定标签（实验性）。
      * TabModel：第一个 long 字段 = id（0 本机、1 综合、2 YOYO/AI、6 AI 搜索、3 网页、4 应用、5 游戏、100 小红书）；
@@ -559,21 +560,23 @@ internal object SearchHooks {
             }
         }
 
-        // 只看本机时隐藏整行标签栏（v1.11.11 改法）：v1.11.10 的轻量版只把
-        // holder.itemView 置 GONE——真机上标签内容没了、行高却还在（结果页
-        // 顶部留一条空白带、内容没上移），且那条日志走 Lg.d 只进 logcat，
-        // LSPosed 导出里零条、无从核对。本版在 TabStrategy 的 create/bind
-        // 后定位标签行在外层 RecyclerView 里真正占位的「行根」视图（从
-        // itemView 沿父链向上：第一个 layoutParams 是
-        // RecyclerView.LayoutParams 的视图，或父级就是 RecyclerView 的
-        // 那个视图），对行根做 visibility=GONE + LayoutParams 高度置 0、
-        // 上下边距置 0——只动这一个视图实例本身；关开关时在 bind 里恢复
-        // VISIBLE + 高度 WRAP_CONTENT。仍然严禁旧折叠引擎三件套：不 hook
-        // View.setVisibility/setLayoutParams、不登记 collapsed 注册表、
-        // 不做进程级钉死（hookViewEngine 本体保留给 hideCards/hideHome
-        // 共用，onlyLocal 路径不调用它）。每次 bind 命中都用 Lg.i 打行
-        // （logcat 与 LSPosed 双通道可见），并附视图链诊断（itemView 起
-        // 向上数层的类名与 lp 高度、标注命中的行根），真机一眼可核对。
+        // 只看本机时让标签行不出现，两层做法（v1.11.12）：
+        // 主路是数据侧过滤（见 hookTabDataFilter）：数据进适配器前
+        // 剔除 Tab 数据项，标签行根本不生成。本处是保底，沿用
+        // v1.11.10 的轻量隐藏：TabStrategy 的 create/bind 后只把
+        // holder.itemView 置 GONE（关时恢复 VISIBLE），每次 bind
+        // 都设；数据过滤没装上时页面形态与 v1.11.10 一致（能用，
+        // 顶部留一条空白带）。日志用 Lg.i（Lg.d 只进 logcat、
+        // LSPosed 导出不可见，v1.11.10 时曾因此误判钩子没执行）。
+        // 禁区沿革：v1.11.7 的折叠引擎（高度/边距置零 + collapsed
+        // 注册表 + 进程级 setVisibility 钉死）让结果页半渲染滑
+        // 不动；v1.11.11 改对行根单独下手（GONE + lp 置零，不用
+        // 注册表/进程级 hook），2026-12-01 03:03 真机仍复现同款
+        // 断裂（日志 tab row collapsed (light) 命中行根后页面
+        // 随即半截）。定案：这一行的布局任何形式都动不得，此后
+        // 只许数据侧与行内层 visibility 两条路；hookViewEngine
+        // 本体保留给 hideCards/hideHome 共用，onlyLocal 路径
+        // 不调用它。
         safe("TabStrategy(hideTabRowLight)") {
             val vh = XposedHelpers.findClass(VIEW_HOLDER, cl)
             val cls = XposedHelpers.findClass("$S.feature.resultpage.presentation.adapter.strategy.TabStrategy", cl)
@@ -587,12 +590,13 @@ internal object SearchHooks {
                 XposedBridge.hookMethod(m, after("tabRow") { p ->
                     val holder = if (isCreate) p.result else p.args[0]
                     val item = holder?.let { XposedHelpers.getObjectField(it, "itemView") } as? View ?: return@after
-                    val root = tabRowRoot(item)
                     if (sc.onlyLocal) {
-                        collapseTabRow(root)
-                        Lg.i("tab row collapsed (light) ${tabChainDesc(item, root)}")
-                    } else {
-                        restoreTabRow(root)
+                        if (item.visibility != View.GONE) {
+                            item.visibility = View.GONE
+                            Lg.i("tab row hidden (light)")
+                        }
+                    } else if (item.visibility == View.GONE) {
+                        item.visibility = View.VISIBLE
                     }
                 })
                 n++
@@ -601,97 +605,87 @@ internal object SearchHooks {
         }
     }
 
-    // 本模块编译期没有 recyclerview 依赖（宿主类一贯按名字反射），
-    // 行根判定按类名沿继承链比对，不直接引用 RecyclerView 类型。
-    private const val RV_CLASS = "androidx.recyclerview.widget.RecyclerView"
-    private const val RV_LP_CLASS = "androidx.recyclerview.widget.RecyclerView\$LayoutParams"
+    // ================================================================== 结果页数据过滤
 
-    /** 类名 is-a 判定：沿 superclass 链找目标类名。 */
-    private fun classIs(cls: Class<*>, name: String): Boolean {
-        var c: Class<*>? = cls
-        while (c != null) {
-            if (c.name == name) return true
+    /** 已挂上 submitList 过滤的 Method（声明类被多个适配器共用时只挂一次）。 */
+    private val hookedSubmitLists = HashSet<Method>()
+
+    /**
+     * 数据侧剔除标签行（v1.11.12 主路）：结果页外层 RecyclerView 的
+     * 数据恒为一对 [ResultModel$Tab, ResultModel$TabContent]（jt5
+     * 组装成 ResultPageModel，NewResultFragment 收集后 submitList
+     * 进多类型适配器 x5b）。onlyLocal 开时在 submitList 入口剔掉
+     * Tab 数据项，标签行根本不生成——无视图操作、无空白带。
+     * 不剔 strategy 的原因：多类型分发器 rf9 按数据类匹配
+     * strategy，匹配不到返回 -1，bind/create 时 list.get(-1)
+     * 直接崩；数据与 strategy 必须成对去留，剔数据项后
+     * TabStrategy 没有数据可渲染、留着无害。
+     * 锚点发现：适配器类名全混淆（x5b/sf9/fd8/f0），不用名字
+     * 找——hook 名字保留的 RecyclerView.setAdapter，拿到适配器
+     * 实例后沿继承链找 submitList(List[, Runnable]) 挂一次；
+     * 过滤靠内容签名（列表同时含 Tab 与 TabContent 两类数据项
+     * 才动手），进程内其他 ListAdapter（卡片列表、标签内层
+     * TabModel 列表等）不匹配、原样放行。关开关后下一次
+     * submitList 自动把 Tab 项带回（差分更新恢复整行）。
+     */
+    private fun hookTabDataFilter() {
+        val tabCls: Class<*>
+        val tabContentCls: Class<*>
+        try {
+            tabCls = XposedHelpers.findClass("$S.feature.resultpage.domain.model.ResultModel\$Tab", cl)
+            tabContentCls = XposedHelpers.findClass("$S.feature.resultpage.domain.model.ResultModel\$TabContent", cl)
+        } catch (t: Throwable) {
+            synchronized(HookReport) { HookReport.failed += "TabDataFilter(models)" }
+            Lg.e("TabDataFilter: model classes not found", t)
+            return
+        }
+        safe("TabDataFilter(setAdapter)") {
+            val rvCls = XposedHelpers.findClass("androidx.recyclerview.widget.RecyclerView", cl)
+            val adapterCls = XposedHelpers.findClass("androidx.recyclerview.widget.RecyclerView\$Adapter", cl)
+            XposedHelpers.findAndHookMethod(
+                rvCls, "setAdapter", adapterCls,
+                after("rvSetAdapter") { p ->
+                    val adapter = p.args[0] ?: return@after
+                    hookSubmitListOnce(adapter.javaClass, tabCls, tabContentCls)
+                },
+            )
+        }
+    }
+
+    /** 沿适配器继承链找 submitList 并挂过滤（同一 Method 只挂一次）。 */
+    private fun hookSubmitListOnce(adapterClass: Class<*>, tabCls: Class<*>, tabContentCls: Class<*>) {
+        var c: Class<*>? = adapterClass
+        while (c != null && c != Any::class.java) {
+            for (m in c.declaredMethods) {
+                if (m.name != "submitList") continue
+                val pt = m.parameterTypes
+                if (pt.isEmpty() || !List::class.java.isAssignableFrom(pt[0])) continue
+                if (pt.size != 1 && !(pt.size == 2 && pt[1] == Runnable::class.java)) continue
+                if (!synchronized(hookedSubmitLists) { hookedSubmitLists.add(m) }) continue
+                try {
+                    XposedBridge.hookMethod(m, before("tabDataFilter") { p ->
+                        if (!sc.onlyLocal) return@before
+                        val list = p.args[0] as? List<*> ?: return@before
+                        var hasTab = false
+                        var hasContent = false
+                        for (item in list) {
+                            if (tabCls.isInstance(item)) hasTab = true
+                            else if (tabContentCls.isInstance(item)) hasContent = true
+                            if (hasTab && hasContent) break
+                        }
+                        if (!hasTab || !hasContent) return@before
+                        p.args[0] = list.filterNot { tabCls.isInstance(it) }
+                        Lg.i("onlyLocal: tab item dropped from result data (was ${list.size} items)")
+                    })
+                    Lg.i("TabDataFilter: submitList hooked (${m.declaringClass.name})")
+                } catch (t: Throwable) {
+                    Lg.e("TabDataFilter: hook submitList failed", t)
+                }
+            }
             c = c.superclass
         }
-        return false
     }
 
-    /**
-     * 标签行占位根定位：从 holder.itemView 沿父链向上，第一个
-     * layoutParams 为 RecyclerView.LayoutParams 的视图即行根；
-     * 若先撞上父级就是 RecyclerView，则当前视图就是行根（未 attach
-     * 时 lp 尚未被 RecyclerView 转换，按当前视图下手、attach 时
-     * RecyclerView 会按 lp 的宽高/边距生成自己的 LayoutParams）。
-     */
-    private fun tabRowRoot(itemView: View): View {
-        var v = itemView
-        var guard = 0
-        while (guard++ < 8) {
-            val lp = v.layoutParams
-            if (lp != null && classIs(lp.javaClass, RV_LP_CLASS)) return v
-            val parent = v.parent as? View ?: return v
-            if (classIs(parent.javaClass, RV_CLASS)) return v
-            v = parent
-        }
-        return v
-    }
-
-    /** 折叠行根：GONE + 高度 0 + 上下边距 0，只动这一个视图实例。 */
-    private fun collapseTabRow(root: View) {
-        if (root.visibility != View.GONE) root.visibility = View.GONE
-        val lp = root.layoutParams ?: return
-        var changed = false
-        if (lp.height != 0) {
-            lp.height = 0
-            changed = true
-        }
-        if (lp is ViewGroup.MarginLayoutParams) {
-            if (lp.topMargin != 0) {
-                lp.topMargin = 0
-                changed = true
-            }
-            if (lp.bottomMargin != 0) {
-                lp.bottomMargin = 0
-                changed = true
-            }
-        }
-        if (changed) root.layoutParams = lp
-    }
-
-    /**
-     * 恢复行根（关开关时 bind 里调用）：可见性回 VISIBLE、高度回
-     * WRAP_CONTENT（行布局 item_search_local_tag 根的声明值）。
-     * 边距原值无处保存（不许登记注册表），且该行的间距本由 bind 时
-     * 写入内层 ConstraintLayout 的 padding 承担、行根边距为 0，
-     * 故恢复时不动边距。
-     */
-    private fun restoreTabRow(root: View) {
-        val lp = root.layoutParams
-        if (lp != null && lp.height == 0) {
-            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
-            root.layoutParams = lp
-        }
-        if (root.visibility == View.GONE) root.visibility = View.VISIBLE
-    }
-
-    /** 视图链诊断：itemView 起向上最多 5 层的类名与 lp 高度，命中的行根带 [root] 标注。 */
-    private fun tabChainDesc(item: View, root: View): String {
-        val sb = StringBuilder()
-        var v: View? = item
-        var depth = 0
-        while (v != null && depth < 5) {
-            if (depth > 0) sb.append(" <- ")
-            sb.append(v.javaClass.simpleName)
-            sb.append("(lpH=").append(v.layoutParams?.height ?: -999).append(')')
-            if (v === root) {
-                sb.append("[root]")
-                break
-            }
-            v = v.parent as? View
-            depth++
-        }
-        return sb.toString()
-    }
 
     // ================================================================== 搜索引擎
     private val inEngineJson = ThreadLocal<Int>()
