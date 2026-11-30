@@ -113,6 +113,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import io.github.yuxiximyxx.honortoolbox.libraryplus.HonorSearchScreen
 import io.github.yuxiximyxx.honortoolbox.libraryplus.LibraryPlusScreen
 import io.github.yuxiximyxx.honortoolbox.betterheybox.BetterHeyboxScreen
+import io.github.yuxiximyxx.honortoolbox.inlinefill.InlineFillScreen
 import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassScreen
 import io.github.yuxiximyxx.honortoolbox.palmpurify.PalmPurifyScreen
 import io.github.yuxiximyxx.honortoolbox.magicpods.EarphoneDetailActivity
@@ -355,8 +356,8 @@ private enum class ToolboxTab { Home, System, Apps, Settings }
 /** 「系统」页内部页：分组总览 / 各功能的完整设置子页。 */
 private enum class SystemPage { Root, QuickGesture, NavWake, Shade, LockPanel, NightIcon, LibraryPlus, HonorSearch }
 
-/** 「应用」页内部页：总览 / 掌盟净化（v1.6.0）/ 小黑盒增强（v1.7.0）/ 输入法玻璃（v1.8.0）设置子页。 */
-private enum class AppsPage { Root, PalmPurify, Heybox, WetypeGlass }
+/** 「应用」页内部页：总览 / 掌盟净化（v1.6.0）/ 小黑盒增强（v1.7.0）/ 输入法玻璃（v1.8.0）/ 内联填充（v1.11.0）设置子页。 */
+private enum class AppsPage { Root, PalmPurify, Heybox, WetypeGlass, InlineFill }
 
 /** 首页内部页：总览 / 按功能分组的重启作用域页（v1.6.2）。 */
 private enum class HomePage { Root, ScopeRestart }
@@ -604,6 +605,7 @@ private fun ToolboxHost(
                     onOpenPalmPurify = { appsPage = AppsPage.PalmPurify },
                     onOpenHeybox = { appsPage = AppsPage.Heybox },
                     onOpenWetypeGlass = { appsPage = AppsPage.WetypeGlass },
+                    onOpenInlineFill = { appsPage = AppsPage.InlineFill },
                 )
                 AppsPage.PalmPurify -> PalmPurifyScreen(
                     onBack = { appsPage = AppsPage.Root },
@@ -614,6 +616,10 @@ private fun ToolboxHost(
                     bottomInset = bottomInset,
                 )
                 AppsPage.WetypeGlass -> WetypeGlassScreen(
+                    onBack = { appsPage = AppsPage.Root },
+                    bottomInset = bottomInset,
+                )
+                AppsPage.InlineFill -> InlineFillScreen(
                     onBack = { appsPage = AppsPage.Root },
                     bottomInset = bottomInset,
                 )
@@ -1559,8 +1565,8 @@ private data class ScopeGroup(val title: String, val hosts: List<ScopeHost>)
 
 /**
  * 分组与宿主全清单。数据源 = 清单里的 xposedscope 全量
- * 17 项去掉工具箱自身（自身包名只是激活自检标记、不是任何
- * 功能的 hook 宿主，不列），其余 16 个宿主按功能分组；同一
+ * 22 项去掉工具箱自身（自身包名只是激活自检标记、不是任何
+ * 功能的 hook 宿主，不列），其余 21 个宿主按功能分组；同一
  * 宿主被多个功能用时在各组里都列（药师同款做法）：
  * - 通知中心主题：systemui 本体 + launcher 只读探针
  *   （ShadeClockHook 的两个分发分支）；
@@ -1576,7 +1582,9 @@ private data class ScopeGroup(val title: String, val hosts: List<ScopeHost>)
  *   ToolboxHook 分发一致）；
  * - 应用增强：掌盟净化的 com.tencent.qt.qtl + 小黑盒增强的
  *   com.max.xiaoheihe（v1.7.0 起同组并列）+ 输入法玻璃的
- *   两个输入法（v1.8.0 起同组）。
+ *   两个输入法（v1.8.0 起同组）+ 内联填充的系统框架与
+ *   六个输入法（v1.11.0 起同组，微信/豆包与输入法玻璃共用
+ *   一行、注记合并）。
  */
 private val SCOPE_GROUPS: List<ScopeGroup> = listOf(
     ScopeGroup(
@@ -1625,8 +1633,13 @@ private val SCOPE_GROUPS: List<ScopeGroup> = listOf(
         listOf(
             ScopeHost("com.tencent.qt.qtl", "掌盟净化"),
             ScopeHost("com.max.xiaoheihe", "小黑盒增强"),
-            ScopeHost("com.tencent.wetype", "输入法玻璃"),
-            ScopeHost("com.bytedance.android.doubaoime", "输入法玻璃"),
+            ScopeHost("com.tencent.wetype", "输入法玻璃 / 内联填充"),
+            ScopeHost("com.bytedance.android.doubaoime", "输入法玻璃 / 内联填充"),
+            ScopeHost("android", "内联填充 · 系统框架"),
+            ScopeHost("com.xiaomi.type", "内联填充"),
+            ScopeHost("com.sohu.inputmethod.sogou", "内联填充"),
+            ScopeHost("com.baidu.input", "内联填充"),
+            ScopeHost("com.iflytek.inputmethod", "内联填充"),
         ),
     ),
 )
@@ -2047,8 +2060,8 @@ private fun SystemScreen(
 /**
  * 应用页（v1.6.0 起有真内容）：给第三方应用做的增强放这里，
  * 按组排列、以后同类模块继续往下加组。第一组「应用增强」
- * 收掌盟净化（v1.6.0）、小黑盒增强（v1.7.0）与输入法玻璃
- * （v1.8.0）的入口。
+ * 收掌盟净化（v1.6.0）、小黑盒增强（v1.7.0）、输入法玻璃
+ * （v1.8.0）与内联填充（v1.11.0）的入口。
  */
 @Composable
 private fun AppsScreen(
@@ -2056,6 +2069,7 @@ private fun AppsScreen(
     onOpenPalmPurify: () -> Unit,
     onOpenHeybox: () -> Unit,
     onOpenWetypeGlass: () -> Unit,
+    onOpenInlineFill: () -> Unit,
 ) {
     Scaffold(
         containerColor = MiuixTheme.colorScheme.surface,
@@ -2094,6 +2108,11 @@ private fun AppsScreen(
                         title = "输入法玻璃",
                         summary = "给微信/豆包输入法的键盘换上系统液态玻璃（MOS液态输入）",
                         onClick = onOpenWetypeGlass,
+                    )
+                    SuperArrow(
+                        title = "内联填充",
+                        summary = "让密码管理器的建议直接进输入法候选栏（KeyFill）",
+                        onClick = onOpenInlineFill,
                     )
                 }
                 Card(

@@ -34,6 +34,14 @@
         <!-- 输入法玻璃（MOS液态输入合入，v1.8.0）：微信输入法 + 豆包输入法 -->
         <item>com.tencent.wetype</item>
         <item>com.bytedance.android.doubaoime</item>
+        <!-- 内联填充（KeyFill 合入，v1.11.0）：系统框架（闸门
+             翻转/样式替换/渲染重定向）+ 其余四款已适配输入法
+             （微信/豆包已在上方） -->
+        <item>android</item>
+        <item>com.xiaomi.type</item>
+        <item>com.sohu.inputmethod.sogou</item>
+        <item>com.baidu.input</item>
+        <item>com.iflytek.inputmethod</item>
     </string-array>
 
     <!-- 图标日夜切换（原 NightIcon 设置项文案，ni_ 前缀防冲突；

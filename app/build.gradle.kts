@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.yuxiximyxx.honortoolbox"
         minSdk = 34   // Android 14 (MagicOS 8 起，与 MagicPods 一致)
         targetSdk = 35
-        versionCode = 33
-        versionName = "1.10.4"
+        versionCode = 34
+        versionName = "1.11.0"
         // 资源库增强（LibraryPlus 合入）带 DexKit 原生库，只留 arm64
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -242,4 +242,12 @@ dependencies {
     // 玻璃底栏已于 v1.10.0 整套移除（底栏归 LiquidTab 接管），
     // 其 View 版玻璃库依赖（com.github.QWEA0:liquidglass）随之去掉。
     implementation("io.github.kyant0:shapes:1.2.1")
+
+    // 内联填充（KeyFill 合入，v1.11.0）：androidx 内联建议
+    // 样式/渲染（InlineSuggestionUi 造样式、Renderer 渲染
+    // Slice，与原 KeyFill / WeTypeInline 同版本 1.3.0）；
+    // 渲染服务基类是 @SystemApi，靠 app/stubs 的签名桩
+    // （与 WeTypeInline 同一份）仅编译期引用。
+    implementation("androidx.autofill:autofill:1.3.0")
+    compileOnly(files("stubs/hidden-api-stubs.jar"))
 }

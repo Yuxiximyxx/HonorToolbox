@@ -36,3 +36,27 @@ libxposed/api 第三方代码未随合入带入（运行时改由 LSPosed
 用于在荣耀手机的键盘上显示，不代表荣耀对本项目的认可。
 小米、OPPO 标识为原项目代码内重新绘制的单色图形，同理
 仅用于对应机型键盘显示。
+
+KeyFill（内联填充，v1.11.0 合入）
+------------------------------------
+Copyright 2026 木瓜_（zrmugua）
+原项目：https://github.com/zrmugua/keyfill
+以 Apache License 2.0 发布（许可证全文见原仓库 LICENSE）。
+
+合入说明：原模块基于 libxposed 现代 API（API 102），合入时
+将入口、配置通道与 hook 注册改写为本应用的传统 Xposed API
+（KfHook 适配层，proceed 走 XposedBridge.invokeOriginalMethod
+直通）+ ContentProvider 直供等价实现，闸门翻转、输入法侧
+注入接线、各输入法工具栏呈现逻辑本体未改动；候选建议栏
+两端另加了渐变淡出层（SurfaceControl 渐变层，工具箱追加）。
+原模块的小米 HyperOS 通行密钥线（HyperPasskey）与管理端
+UI/内置测试页未随合入带入。
+
+WeTypeInline（内联填充渲染层，v1.11.0 随 KeyFill 一并合入）
+------------------------------------
+自有模块：https://github.com/Yuxiximyxx/WeTypeInline
+MagicOS 缺失的 InlineSuggestionRenderService 由本模块按
+AOSP ExtServices 同款实现自带（androidx Renderer 渲染
+Slice），系统侧把组件解析在原结果为 null 时重定向到它；
+该实现已先在路线 A 合并版（Yuxiximyxx/keyfill）中与 KeyFill
+拼合真机验通，本次随 KeyFill 一起搬入工具箱。

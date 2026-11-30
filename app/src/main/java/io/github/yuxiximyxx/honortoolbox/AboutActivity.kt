@@ -87,7 +87,9 @@ internal fun AboutScreen(onBack: () -> Unit) {
                             "· PalmPurify —— 掌盟净化\n" +
                             "· BetterHeybox —— 小黑盒增强\n" +
                             "· MOS液态输入 —— 输入法玻璃（作者 熠寻，Apache-2.0）\n" +
-                            "· LockPanel —— 锁屏快捷面板（作者 chaosz，由 APK 反编译移植）",
+                            "· LockPanel —— 锁屏快捷面板（作者 chaosz，由 APK 反编译移植）\n" +
+                            "· KeyFill —— 内联填充（作者 木瓜_，Apache-2.0）\n" +
+                            "· WeTypeInline —— 内联填充 · 渲染服务层（自有模块）",
                         fontSize = 13.sp,
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),

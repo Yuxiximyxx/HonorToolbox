@@ -7,6 +7,7 @@ import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_InitPackageResources
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import io.github.yuxiximyxx.honortoolbox.betterheybox.BetterHeyboxHook
+import io.github.yuxiximyxx.honortoolbox.inlinefill.InlineFillHook
 import io.github.yuxiximyxx.honortoolbox.libraryplus.hook.LibraryPlusHook
 import io.github.yuxiximyxx.honortoolbox.lockpanel.LockPanelHook
 import io.github.yuxiximyxx.honortoolbox.magicpods.hook.MagicPodsHook
@@ -55,6 +56,15 @@ import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassHook
  *   改，原版即无条件安装、行为由配置内 master 门控，不经
  *   FeatureGate，配置走 Provider 直供，见
  *   lockpanel/LockPanelHook）。
+ * - android（系统框架 / system_server）：内联填充的系统侧
+ *   （KeyFill + WeTypeInline 渲染层，v1.11.0 合入；
+ *   InputMethodInfo 闸门翻转 + 样式替换 + 渲染服务重定向，
+ *   总开关走 Provider 直供门控，见 inlinefill/InlineFillHook）。
+ * - com.tencent.wetype / com.xiaomi.type /
+ *   com.sohu.inputmethod.sogou / com.baidu.input /
+ *   com.iflytek.inputmethod / com.bytedance.android.doubaoime：
+ *   内联填充的输入法侧（同上；按进程认领目标，微信/豆包
+ *   进程里与输入法玻璃并行安装、hook 方法不重叠）。
  */
 class ToolboxHook : IXposedHookLoadPackage, IXposedHookInitPackageResources {
 
@@ -78,6 +88,12 @@ class ToolboxHook : IXposedHookLoadPackage, IXposedHookInitPackageResources {
             return
         }
         when (lpparam.packageName) {
+            "android" -> {
+                // 内联填充（KeyFill 合入，v1.11.0）：系统框架侧——
+                // 闸门翻转/样式替换/渲染服务重定向，总开关
+                // Provider 门控在 InlineFillHook 内处理
+                InlineFillHook.installSystem(lpparam)
+            }
             "com.android.systemui" -> {
                 if (FeatureGate.isEnabled(FeatureGate.SHADE_CLOCK, true)) {
                     ShadeClockHook().handleLoadPackage(lpparam)
@@ -148,6 +164,18 @@ class ToolboxHook : IXposedHookLoadPackage, IXposedHookInitPackageResources {
                 // Application.onCreate 后经 Provider 快照做总
                 // 开关门控再装 hook，见 WetypeGlassHook。
                 WetypeGlassHook.install(lpparam)
+                // 内联填充（KeyFill 合入，v1.11.0）：与输入法
+                // 玻璃并行，hook 方法不重叠、代码路径不合并，
+                // 见 InlineFillHook。
+                InlineFillHook.installIme(lpparam)
+            }
+            "com.xiaomi.type",
+            "com.sohu.inputmethod.sogou",
+            "com.baidu.input",
+            "com.iflytek.inputmethod" -> {
+                // 内联填充（KeyFill 合入，v1.11.0）：其余已适配
+                // 输入法（超级小爱/搜狗/百度/讯飞）
+                InlineFillHook.installIme(lpparam)
             }
         }
         // 激活状态文件（v1.2.3）：分发到功能宿主并跑完该分支

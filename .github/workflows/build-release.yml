@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/HonorToolbox-1.10.4-release.apk
+          cp "$SRC" dist/HonorToolbox-1.11.0-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.10.4-release.apk
+          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.0-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,40 +66,42 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.10.4
-          name: 荣耀工具箱 1.10.4
+          tag_name: v1.11.0
+          name: 荣耀工具箱 1.11.0
           body: |
-            ## 荣耀工具箱 1.10.4（资源库新增文件夹排序）
+            ## 荣耀工具箱 1.11.0（新增内联填充）
 
-            ### 本版改动（只动资源库增强 LibraryPlus，其余功能未动）
+            ### 本版改动（应用页新增功能，其余功能未动）
 
-            新增「文件夹排序」（资源库增强 → 文件夹排序，
-            新建分类页顶部也有入口）：
+            新增「内联填充」（应用 → 内联填充，默认开）：
+            把路线 A 合并版（KeyFill + WeTypeInline 渲染
+            层，已以独立模块形态真机验通）整套搬进工具箱——
 
-            - 文件夹排序：建议、12 个系统分类与新建分类
-              全部可调顺序（上移/下移），资源库按新顺序
-              显示文件夹。
-            - 文件夹内排序：点任一文件夹进入二级页，单
-              独调整该文件夹内应用的显示顺序；没排过的
-              应用保持系统原有顺序跟在后面。
-            - 两项都可一键恢复默认/清除。
+            - 系统框架侧：按登记表翻开已适配输入法的内联
+              开关、给系统渲染管线换日/夜样式、MagicOS
+              缺失的渲染服务由工具箱自带（原解析为 null
+              时才顶上）；
+            - 输入法侧：给输入法的内联会话控制器直注请求/
+              响应回调，密码管理器（Monica 等）的建议
+              直接以芯片进候选栏，不再走系统下拉；
+            - 已适配：微信、超级小爱、搜狗、百度、讯飞、
+              豆包六款输入法（微信为完整移植，其余为
+              KeyFill 原适配机械平移）；
+            - 候选建议栏两端新增渐变淡出：芯片滑到左右
+              两端时溶进工具栏底色、不再硬切
+              （SurfaceControl 渐变层，只在该方向还能
+              滚动时出现）。
 
-            实现：配置新增 folderOrder / folderAppOrder
-            两个字段（旧配置缺字段自动按空处理）；hook
-            侧用 DexKit 以 FolderModel 构造函数的调用链
-            定位文件夹列表的组装/交付方法，在入参/返回
-            值处按配置重排文件夹列表，并在 FolderModel
-            构造时（及组装点兜底）重排每个文件夹的应用
-            列表。配置为空时完全不介入，原有行为不变。
+            需要在 LSPosed 里给工具箱新勾「系统框架
+            （android）」与各输入法作用域；首次启用后软
+            重启一次。装好本版后请停用独立版 KeyFill 与
+            WeTypeInline，避免双重 hook。来源：KeyFill
+            （作者 木瓜_，Apache-2.0）+ 自有模块
+            WeTypeInline，关于页与 NOTICE 已补署名。
 
-            已知局限：「建议」文件夹若在当前资源库版本
-            中没有独立成夹，排它不会生效；夹内排序页只
-            列得出资源库已同步、或已在「自定义分类」中
-            调整过的应用。
-
-            **验法**：装后打开工具箱 → 系统 → 资源库增
-            强 → 文件夹排序，把某个文件夹移到最前、再
-            进一个文件夹把某个应用移到最前；重启作用域
-            后打开资源库，确认文件夹顺序与夹内顺序都按
-            设置显示，原有隐藏/改名/自定义分类不回归。
+            **验法**：勾好作用域、软重启后打开 QQ 登录
+            页点账号/密码框，微信输入法候选栏应直接出现
+            Monica 的账号建议芯片；横向滑动建议条，两端
+            芯片应渐变淡出而非硬切；关掉「内联填充」总
+            开关并重启输入法后，建议不再出现。
           files: dist/*.apk

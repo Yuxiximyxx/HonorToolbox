@@ -43,3 +43,11 @@
 # 整包保留——hook 类在 SystemUI 进程被装载、大量反射访问
 # 宿主成员，Provider 在 Manifest 里以类名声明
 -keep class io.github.yuxiximyxx.honortoolbox.lockpanel.** { *; }
+
+# KeyFill（v1.11.0 合入）：移植树（com.mugua.keyfill）整包
+# 保留——hook 类在系统框架与各输入法进程被装载、大量反射
+# 访问宿主与框架成员；工具箱侧子包（inlinefill）含 Manifest
+# 声明的渲染服务与 Provider，一并保留（渲染服务被框架以
+# 组件名绑定，类名绝不能改）
+-keep class com.mugua.keyfill.** { *; }
+-keep class io.github.yuxiximyxx.honortoolbox.inlinefill.** { *; }

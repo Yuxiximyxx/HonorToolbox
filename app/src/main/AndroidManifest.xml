@@ -173,6 +173,30 @@
             android:authorities="io.github.yuxiximyxx.honortoolbox.lockpanel"
             android:exported="true" />
 
+        <!-- 内联填充的渲染服务（v1.11.0，KeyFill + WeTypeInline
+             合入）：MagicOS 的系统共享服务包没有
+             InlineSuggestionRenderService，框架解析恒为 null、
+             内联填充走不通；本服务由系统框架侧 hook 把组件
+             解析重定向过来（原解析为 null 时才替换），按
+             AOSP ExtServices 同款以 androidx Renderer 渲染
+             填充服务给的 Slice。声明与合并版同款。 -->
+        <service
+            android:name=".inlinefill.InlineRenderService"
+            android:exported="true"
+            android:permission="android.permission.BIND_INLINE_SUGGESTION_RENDER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.InlineSuggestionRenderService" />
+            </intent-filter>
+        </service>
+
+        <!-- 内联填充的配置 Provider（v1.11.0）：hook 进程
+             （系统框架与各输入法）经 call("getAll") 拉镜像
+             配置（总开关），authority 与其余五个错开。 -->
+        <provider
+            android:name=".inlinefill.InlineFillConfigProvider"
+            android:authorities="io.github.yuxiximyxx.honortoolbox.inlinefill"
+            android:exported="true" />
+
         <!-- Xposed Module 声明（传统 API） -->
         <meta-data
             android:name="xposedmodule"
