@@ -4,8 +4,10 @@ import android.app.Application
 import android.content.Context
 import com.mugua.keyfill.AutofillModule
 import de.robv.android.xposed.XC_MethodHook
+import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 
 /**
  * 内联填充入口（v1.11.0 合入 KeyFill + WeTypeInline 渲染层）：
@@ -39,6 +41,7 @@ object InlineFillHook {
     }
 
     fun installIme(lpparam: XC_LoadPackage.LoadPackageParam) {
+        applyHiddenApiBypass()
         val module = AutofillModule()
         if (!module.claimProcess(lpparam.processName)) return
         XposedHelpers.findAndHookMethod(
@@ -52,5 +55,31 @@ object InlineFillHook {
                 }
             },
         )
+    }
+
+    /**
+     * 隐藏 API 豁免（v1.11.3-blurtest 试验）：候选栏两端渐变
+     * 模糊要反射调用 @hide 的 SurfaceControl.Transaction
+     * .setBackgroundBlurRadius（公开 SDK 没有、直接调用编译
+     * 不过），先在输入法进程内用 HiddenApiBypass 全量豁免
+     * 放行。只在本进程生效、不外溢；成败各打一行
+     * XposedBridge.log（进 LSPosed 导出，真机定案用）。
+     */
+    private fun applyHiddenApiBypass() {
+        try {
+            if (HiddenApiBypass.addHiddenApiExemptions("")) {
+                XposedBridge.log("Inline blur: hiddenapi bypass applied")
+            } else {
+                XposedBridge.log(
+                    "Inline blur: hiddenapi bypass FAILED:" +
+                        " addHiddenApiExemptions returned false",
+                )
+            }
+        } catch (t: Throwable) {
+            XposedBridge.log(
+                "Inline blur: hiddenapi bypass FAILED: " +
+                    t.javaClass.simpleName + ": " + t.message,
+            )
+        }
     }
 }

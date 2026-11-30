@@ -27,8 +27,8 @@ android {
         applicationId = "io.github.yuxiximyxx.honortoolbox"
         minSdk = 34   // Android 14 (MagicOS 8 起，与 MagicPods 一致)
         targetSdk = 35
-        versionCode = 36
-        versionName = "1.11.2"
+        versionCode = 37
+        versionName = "1.11.3-blurtest"
         // 资源库增强（LibraryPlus 合入）带 DexKit 原生库，只留 arm64
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -250,4 +250,10 @@ dependencies {
     // （与 WeTypeInline 同一份）仅编译期引用。
     implementation("androidx.autofill:autofill:1.3.0")
     compileOnly(files("stubs/hidden-api-stubs.jar"))
+
+    // 内联填充渐变模糊试验（v1.11.3-blurtest）：候选栏两端
+    // 模糊要反射调用 @hide 的 SurfaceControl.Transaction
+    // .setBackgroundBlurRadius，靠 LSPosed 官方 HiddenApiBypass
+    // 在输入法进程豁免隐藏 API 后放行（仅 installIme 调用）。
+    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:6.2")
 }

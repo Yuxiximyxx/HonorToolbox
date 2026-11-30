@@ -6,13 +6,8 @@ import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.LinearGradient;
-import android.graphics.Paint;
-import android.graphics.PorterDuff;
 import android.graphics.Rect;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -26,7 +21,6 @@ import android.util.Size;
 import android.view.AttachedSurfaceControl;
 import android.view.Gravity;
 import android.view.MotionEvent;
-import android.view.Surface;
 import android.view.SurfaceControl;
 import android.view.View;
 import android.view.ViewGroup;
@@ -49,7 +43,10 @@ import androidx.autofill.inline.v1.InlineSuggestionUi;
 
 import de.robv.android.xposed.XposedBridge;
 
+import org.lsposed.hiddenapibypass.HiddenApiBypass;
+
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.List;
@@ -243,7 +240,7 @@ final class KeyboardInlineUi {
 
         LinearLayout cards = new LinearLayout(context);
         cards.setGravity(singleCard ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
-        SuggestionScroller scroller = new SuggestionScroller(context, cards, backgroundColor);
+        SuggestionScroller scroller = new SuggestionScroller(context, cards);
         bar.addView(scroller, new LinearLayout.LayoutParams(0, MATCH_PARENT, 1));
 
         LinearLayout pinned = new LinearLayout(context);
@@ -352,7 +349,7 @@ final class KeyboardInlineUi {
 
         LinearLayout cards = new LinearLayout(context);
         cards.setGravity(singleCard ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
-        SuggestionScroller scroller = new SuggestionScroller(context, cards, barColor(candidate, dark));
+        SuggestionScroller scroller = new SuggestionScroller(context, cards);
         bar.addView(scroller, new LinearLayout.LayoutParams(0, MATCH_PARENT, 1));
 
         LinearLayout pinned = new LinearLayout(context);
@@ -610,28 +607,39 @@ final class KeyboardInlineUi {
         private final Rect appliedViewport = new Rect();
         private boolean appliedVisible;
         private SurfaceControl clipLayer;
-        // 两端渐变（合入荣耀工具箱 v1.11.0 时按用户点名追加）：芯片
-        // 内容是独立 Surface、画布遮罩盖不住，只能用压在裁切层
-        // 之上的 SurfaceControl 渐变层——颜色取工具栏底色，芯片
-        // 滑到两端时溶进底色、不再硬切。只在该方向还能滚动
-        // （边缘确实在切内容）时显示。
-        private final int fadeColor;
+        // 两端渐变模糊（v1.11.3-blurtest 试验方案）：颜色渐变
+        // 路线已定案作废——候选栏底是 GradientDrawable、无纯
+        // 色可取，深浅信号又读错源，v1.11.2 在浅色下画出黑
+        // 带。本方案改走背景模糊：左右每端 STRIP_COUNT 条无
+        // 缓冲子层压在裁切层之上（layer 2），alpha 与 blur
+        // 半径自内向外双递增，芯片滑到两端渐进变糊。blur 经
+        // 反射调用 @hide 的 Transaction.setBackgroundBlurRadius
+        // （公开 SDK 没有），靠 InlineFillHook 在输入法进程
+        // 做的 HiddenApiBypass 豁免放行。几何与裁切层同款：
+        // 不设 position、crop 用视口坐标。只在该方向还能滚
+        // 动（边缘确实在切内容）时显示。
+        private static final int STRIP_COUNT = 6;
         private final int fadeWidth;
-        private SurfaceControl fadeLeftLayer;
-        private SurfaceControl fadeRightLayer;
-        private final Rect fadeViewport = new Rect();
-        private int fadeDrawnHeight = -1;
-        private boolean fadeLeftShown;
-        private boolean fadeRightShown;
+        private final int maxBlurRadius;
+        private SurfaceControl[] blurLeftStrips;
+        private SurfaceControl[] blurRightStrips;
+        private final Rect blurViewport = new Rect();
+        private boolean blurLeftShown;
+        private boolean blurRightShown;
+        private static Method backgroundBlurMethod;
+        private static boolean backgroundBlurMethodResolved;
+        private static boolean blurInvokeLogged;
+        private static boolean blurFailureLogged;
         private final ViewTreeObserver.OnPreDrawListener updateClip = () -> {
             updateClipLayer();
             return true;
         };
 
-        SuggestionScroller(Context context, LinearLayout cards, int fadeColor) {
+        SuggestionScroller(Context context, LinearLayout cards) {
             super(context);
-            this.fadeColor = fadeColor;
-            this.fadeWidth = Math.round(28 * context.getResources().getDisplayMetrics().density);
+            float density = context.getResources().getDisplayMetrics().density;
+            this.fadeWidth = Math.round(28 * density);
+            this.maxBlurRadius = Math.round(24 * density);
             setHorizontalScrollBarEnabled(false);
             setOverScrollMode(View.OVER_SCROLL_NEVER);
             setFillViewport(true);
@@ -677,19 +685,27 @@ final class KeyboardInlineUi {
                     appliedVisible = false;
                 }
             }
-            if (fadeLeftLayer != null && fadeRightLayer != null) {
+            if (blurLeftStrips != null && blurRightStrips != null) {
                 try (SurfaceControl.Transaction transaction = new SurfaceControl.Transaction()) {
-                    transaction.reparent(fadeLeftLayer, null)
-                            .reparent(fadeRightLayer, null).apply();
+                    for (SurfaceControl strip : blurLeftStrips) {
+                        transaction.reparent(strip, null);
+                    }
+                    for (SurfaceControl strip : blurRightStrips) {
+                        transaction.reparent(strip, null);
+                    }
+                    transaction.apply();
                 } finally {
-                    fadeLeftLayer.release();
-                    fadeRightLayer.release();
-                    fadeLeftLayer = null;
-                    fadeRightLayer = null;
-                    fadeDrawnHeight = -1;
-                    fadeLeftShown = false;
-                    fadeRightShown = false;
-                    fadeViewport.setEmpty();
+                    for (SurfaceControl strip : blurLeftStrips) {
+                        strip.release();
+                    }
+                    for (SurfaceControl strip : blurRightStrips) {
+                        strip.release();
+                    }
+                    blurLeftStrips = null;
+                    blurRightStrips = null;
+                    blurLeftShown = false;
+                    blurRightShown = false;
+                    blurViewport.setEmpty();
                 }
             }
             super.onDetachedFromWindow();
@@ -716,13 +732,13 @@ final class KeyboardInlineUi {
                     root.applyTransactionOnDraw(transaction);
                     appliedViewport.set(viewport);
                     appliedVisible = visible;
-                    createFadeLayers(root);
+                    createBlurStrips(root);
                 }
             } else {
                 try (SurfaceControl.Transaction transaction = new SurfaceControl.Transaction()) {
                     root.applyTransactionOnDraw(transaction.reparent(surface, clipLayer));
                 }
-                updateFadeLayers(root);
+                updateBlurStrips(root);
             }
             invalidate();
         }
@@ -742,131 +758,161 @@ final class KeyboardInlineUi {
                 appliedViewport.set(viewport);
                 appliedVisible = visible;
             }
-            updateFadeLayers(root);
+            updateBlurStrips(root);
         }
 
-        private void createFadeLayers(AttachedSurfaceControl root) {
-            if (fadeLeftLayer != null) {
+        private void createBlurStrips(AttachedSurfaceControl root) {
+            if (blurLeftStrips != null) {
                 return;
             }
-            // 建层即定缓冲尺寸：渐变层出生就要有可画的缓冲，否则
-            // 随后的同步 lockCanvas 必然扑空（v1.11.2 修复点 1）。
-            // 此处 attachSurface 已先 updateViewport()，高度可得。
-            int initialHeight = viewport.height();
-            SurfaceControl.Builder leftBuilder = new SurfaceControl.Builder()
-                    .setName("Inline autofill fade left");
-            SurfaceControl.Builder rightBuilder = new SurfaceControl.Builder()
-                    .setName("Inline autofill fade right");
-            if (initialHeight > 0) {
-                leftBuilder.setBufferSize(fadeWidth, initialHeight);
-                rightBuilder.setBufferSize(fadeWidth, initialHeight);
+            // 条带全部无缓冲：不设 bufferSize，外观只由 crop +
+            // alpha + backgroundBlurRadius 决定（颜色渐变时代的
+            // setBufferSize/lockCanvas 整套已随 drawFade 移除）。
+            SurfaceControl[] left = new SurfaceControl[STRIP_COUNT];
+            SurfaceControl[] right = new SurfaceControl[STRIP_COUNT];
+            for (int i = 0; i < STRIP_COUNT; i++) {
+                left[i] = new SurfaceControl.Builder()
+                        .setName("Inline autofill blur left " + i).build();
+                right[i] = new SurfaceControl.Builder()
+                        .setName("Inline autofill blur right " + i).build();
             }
-            SurfaceControl left = leftBuilder.build();
-            SurfaceControl right = rightBuilder.build();
-            try (SurfaceControl.Transaction transaction = root.buildReparentTransaction(left)) {
-                if (transaction == null) {
-                    left.release();
-                    right.release();
-                    return;
+            boolean attached = true;
+            for (int i = 0; i < STRIP_COUNT; i++) {
+                attached &= reparentStrip(root, left[i]);
+                attached &= reparentStrip(root, right[i]);
+            }
+            if (!attached) {
+                for (int i = 0; i < STRIP_COUNT; i++) {
+                    left[i].release();
+                    right[i].release();
                 }
-                transaction.setLayer(left, 2).setVisibility(left, false);
-                root.applyTransactionOnDraw(transaction);
+                return;
             }
-            try (SurfaceControl.Transaction transaction = root.buildReparentTransaction(right)) {
-                if (transaction != null) {
-                    transaction.setLayer(right, 2).setVisibility(right, false);
-                    root.applyTransactionOnDraw(transaction);
-                }
-            }
-            fadeLeftLayer = left;
-            fadeRightLayer = right;
-            fadeDrawnHeight = -1;
-            XposedBridge.log("Inline fade layers attached (h=" + initialHeight + ")");
-            updateFadeLayers(root);
+            blurLeftStrips = left;
+            blurRightStrips = right;
+            blurViewport.setEmpty();
+            XposedBridge.log("Inline blur strips attached (maxRadius=" + maxBlurRadius + ")");
+            updateBlurStrips(root);
         }
 
-        private void updateFadeLayers(AttachedSurfaceControl root) {
-            if (fadeLeftLayer == null || fadeRightLayer == null || root == null) {
+        private boolean reparentStrip(AttachedSurfaceControl root, SurfaceControl strip) {
+            try (SurfaceControl.Transaction transaction = root.buildReparentTransaction(strip)) {
+                if (transaction == null) {
+                    return false;
+                }
+                transaction.setLayer(strip, 2).setVisibility(strip, false);
+                root.applyTransactionOnDraw(transaction);
+                return true;
+            }
+        }
+
+        private void updateBlurStrips(AttachedSurfaceControl root) {
+            if (blurLeftStrips == null || blurRightStrips == null || root == null) {
                 return;
             }
             int height = viewport.height();
             boolean base = shouldShowSurface() && height > 0 && fadeWidth > 0;
             boolean showLeft = base && canScrollHorizontally(-1);
             boolean showRight = base && canScrollHorizontally(1);
-            boolean geometryChanged = !viewport.equals(fadeViewport);
-            if (!showLeft && !showRight) {
-                if (fadeLeftShown || fadeRightShown) {
-                    try (SurfaceControl.Transaction transaction = new SurfaceControl.Transaction()) {
-                        transaction.setVisibility(fadeLeftLayer, false)
-                                .setVisibility(fadeRightLayer, false);
-                        root.applyTransactionOnDraw(transaction);
-                    }
-                    fadeLeftShown = false;
-                    fadeRightShown = false;
-                }
-                fadeViewport.set(viewport);
+            boolean geometryChanged = !viewport.equals(blurViewport);
+            if (!geometryChanged && showLeft == blurLeftShown && showRight == blurRightShown) {
                 return;
             }
-            if (fadeDrawnHeight != height) {
-                // 改尺寸必须同步生效后再画：applyTransactionOnDraw 要
-                // 等下一次 draw 才应用，紧接着同步 lockCanvas 只能
-                // 扑空——这是渐变从未画出的根因（v1.11.2 修复点 2）。
-                try (SurfaceControl.Transaction transaction = new SurfaceControl.Transaction()) {
-                    transaction.setBufferSize(fadeLeftLayer, fadeWidth, height)
-                            .setBufferSize(fadeRightLayer, fadeWidth, height)
-                            .apply();
+            try (SurfaceControl.Transaction transaction = new SurfaceControl.Transaction()) {
+                for (int p = 0; p < STRIP_COUNT; p++) {
+                    // p 自边缘向内数：p=0 最外侧（贴边）、p=最末条
+                    // 最内侧。强度自内向外递增——内侧 1/6、外侧
+                    // 6/6：alpha 与 blur 半径同乘该强度，对 SF 按
+                    // alpha 调制 blur 或按层均匀 blur 两种合成
+                    // 行为都不敏感（试验方案的设计要点）。
+                    float strength = (STRIP_COUNT - p) / (float) STRIP_COUNT;
+                    int radius = Math.round(maxBlurRadius * strength);
+                    SurfaceControl leftStrip = blurLeftStrips[p];
+                    transaction.setCrop(leftStrip, stripRect(true, p))
+                            .setAlpha(leftStrip, strength)
+                            .setVisibility(leftStrip, showLeft);
+                    applyBackgroundBlur(transaction, leftStrip, radius);
+                    SurfaceControl rightStrip = blurRightStrips[p];
+                    transaction.setCrop(rightStrip, stripRect(false, p))
+                            .setAlpha(rightStrip, strength)
+                            .setVisibility(rightStrip, showRight);
+                    applyBackgroundBlur(transaction, rightStrip, radius);
                 }
-                boolean leftDrawn = drawFade(fadeLeftLayer, true, height);
-                boolean rightDrawn = drawFade(fadeRightLayer, false, height);
-                if (leftDrawn && rightDrawn) {
-                    fadeDrawnHeight = height;
-                }
-                geometryChanged = true;
+                root.applyTransactionOnDraw(transaction);
             }
-            if (geometryChanged || showLeft != fadeLeftShown || showRight != fadeRightShown) {
-                try (SurfaceControl.Transaction transaction = new SurfaceControl.Transaction()) {
-                    transaction.setPosition(fadeLeftLayer, viewport.left, viewport.top)
-                            .setPosition(fadeRightLayer, viewport.right - fadeWidth, viewport.top)
-                            .setVisibility(fadeLeftLayer, showLeft)
-                            .setVisibility(fadeRightLayer, showRight);
-                    root.applyTransactionOnDraw(transaction);
-                }
-                fadeLeftShown = showLeft;
-                fadeRightShown = showRight;
-            }
-            fadeViewport.set(viewport);
+            blurLeftShown = showLeft;
+            blurRightShown = showRight;
+            blurViewport.set(viewport);
         }
 
-        private boolean drawFade(SurfaceControl layer, boolean left, int height) {
-            Surface surface = new Surface(layer);
-            try {
-                Canvas canvas = surface.lockCanvas(null);
-                if (canvas == null) {
-                    XposedBridge.log("Inline fade draw failed: lockCanvas returned null");
-                    return false;
-                }
-                try {
-                    canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
-                    Paint paint = new Paint();
-                    paint.setShader(new LinearGradient(0, 0, fadeWidth, 0,
-                            left ? fadeColor : Color.TRANSPARENT,
-                            left ? Color.TRANSPARENT : fadeColor,
-                            Shader.TileMode.CLAMP));
-                    canvas.drawRect(0, 0, fadeWidth, height, paint);
-                } finally {
-                    surface.unlockCanvasAndPost(canvas);
-                }
-                return true;
-            } catch (Throwable t) {
-                // 画不出只记一行日志并返回 false：fadeDrawnHeight 不
-                // 置位，下一帧 OnPreDraw 会自动重试（v1.11.2 修复点
-                // 3/4；旧实现吞异常还冒充成功、永不重试）。
-                XposedBridge.log("Inline fade draw failed: "
-                        + t.getClass().getSimpleName() + ": " + t.getMessage());
-                return false;
-            } finally {
-                surface.release();
+        // 第 p 条（自边缘向内数）的裁切矩形：视口（Surface）
+        // 坐标，与裁切层同款——不设 position、靠 crop 定位。
+        private Rect stripRect(boolean leftSide, int p) {
+            int inner = Math.round(fadeWidth * p / (float) STRIP_COUNT);
+            int outer = Math.round(fadeWidth * (p + 1) / (float) STRIP_COUNT);
+            if (leftSide) {
+                return new Rect(viewport.left + inner, viewport.top,
+                        viewport.left + outer, viewport.bottom);
             }
+            return new Rect(viewport.right - outer, viewport.top,
+                    viewport.right - inner, viewport.bottom);
+        }
+
+        // @hide 的 Transaction.setBackgroundBlurRadius 反射
+        // 解析：先走标准反射（HiddenApiBypass 豁免后应可达），
+        // 失败再退到 HiddenApiBypass 自家的 getDeclaredMethod。
+        // 结果类内缓存，成败日志各只打一次（定案用）。
+        private static Method backgroundBlurMethod() {
+            if (!backgroundBlurMethodResolved) {
+                backgroundBlurMethodResolved = true;
+                try {
+                    Method method = SurfaceControl.Transaction.class.getDeclaredMethod(
+                            "setBackgroundBlurRadius", SurfaceControl.class, int.class);
+                    method.setAccessible(true);
+                    backgroundBlurMethod = method;
+                } catch (Throwable first) {
+                    try {
+                        backgroundBlurMethod = HiddenApiBypass.getDeclaredMethod(
+                                SurfaceControl.Transaction.class,
+                                "setBackgroundBlurRadius",
+                                SurfaceControl.class, int.class);
+                    } catch (Throwable second) {
+                        logBlurFailure(second);
+                    }
+                }
+            }
+            return backgroundBlurMethod;
+        }
+
+        private static void applyBackgroundBlur(SurfaceControl.Transaction transaction,
+                SurfaceControl strip, int radius) {
+            Method method = backgroundBlurMethod();
+            if (method == null) {
+                return;
+            }
+            try {
+                method.invoke(transaction, strip, radius);
+                if (!blurInvokeLogged) {
+                    blurInvokeLogged = true;
+                    XposedBridge.log("Inline blur: setBackgroundBlurRadius resolved+invoked");
+                }
+            } catch (Throwable t) {
+                logBlurFailure(t);
+            }
+        }
+
+        private static void logBlurFailure(Throwable t) {
+            if (blurFailureLogged) {
+                return;
+            }
+            blurFailureLogged = true;
+            Throwable cause = t;
+            if (t instanceof InvocationTargetException
+                    && ((InvocationTargetException) t).getCause() != null) {
+                cause = ((InvocationTargetException) t).getCause();
+            }
+            XposedBridge.log("Inline blur: setBackgroundBlurRadius FAILED: "
+                    + cause.getClass().getSimpleName() + ": " + cause.getMessage());
         }
 
         private boolean shouldShowSurface() {
