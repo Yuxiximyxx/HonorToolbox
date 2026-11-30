@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.11-release.apk
+          cp "$SRC" dist/MagicCube-1.11.12-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.11-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.12-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,18 +66,18 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.11
-          name: 魔方 MagicCube 1.11.11
+          tag_name: v1.11.12
+          name: 魔方 MagicCube 1.11.12
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.11
+            ## 魔方 MagicCube 1.11.12
 
             ### 本版变化
 
-            **手势改向侧别传递改走广播**：v1.11.10 用「给拉起快服务的 Intent 塞侧别标记」的方式传递左右，真机上全程未命中（两侧滑都走了左侧目标）。本版改为桌面进程在底角按下时直接发模块广播、快服务进程内缓存最近侧别再决策，左右分设应可正常区分；请左右各滑一次验证，若仍不对请导出 LSPosed 日志（本版两侧都加了定音日志行）。
+            **子页沉浸修复**：全部设置子页补齐沉浸处理，此前「快服务手势改向」等子页上下会出现黑带、内容像卡片夹在中间，本版应与首页一致地铺满系统栏区域。
 
-            **AI 侧边栏 hook 补定音日志**：智慧多窗进程内新增 [DockSidebar] 安装/抓实例/注册接收器三处日志，下次看日志即可分辨是作用域没生效还是 hook 没挂上。注意需在 LSPosed 里勾上「智慧多窗」作用域并强停一次智慧多窗。
+            **搜索「只看本机结果」改数据侧剔除**：上一版折叠标签行布局的做法在真机上会把结果页弄断（显示不全、滑不动），本版撤销该做法，改为在数据下发时直接剔掉标签数据项——标签行根本不生成，不再留顶部空白带，页面结构与关开关时一致；请开着开关搜一次验证（能滑到底、不留空白）。
 
-            **搜索页顶部空白带修复**：「只看本机结果」隐藏标签行时，上一版只藏了内容、行高还在，顶部留一条空白带。本版改为把标签行整行收掉（高度归零），结果应直接上移贴顶。
+            **AI 侧边栏接收器前移 + 拉服务重试**：日志定案作用域其实已生效，但智慧多窗的服务那次根本没被系统创建、挂在它后面的广播接收器永不注册。本版把接收器注册提前到宿主进程一起来就执行；收到呼出广播时若侧边栏实例还没抓到，会先拉起智慧多窗服务并在约 2 秒内重试，抓到立刻呼出。仍需在 LSPosed 里勾着「智慧多窗」作用域。
 
           files: dist/*.apk
