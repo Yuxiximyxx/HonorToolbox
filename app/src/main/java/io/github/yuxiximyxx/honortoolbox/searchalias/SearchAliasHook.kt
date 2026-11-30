@@ -249,16 +249,16 @@ object SearchAliasHook {
         }
     }
 
-    companion object {
-        private const val TAG = "[SearchAlias]"
-        private const val LAUNCHER_PACKAGE = "com.hihonor.android.launcher"
-        private const val CLASS_RESULT_DATA =
-            "com.hihonor.search.feature.mainpage.data.local.model.ResultData"
-        private const val CLASS_INPUT_HINT_DATA =
-            "com.hihonor.search.feature.mainpage.data.local.model.InputHintData"
-        private const val CLASS_SEARCH_RESULT_DATA =
-            "com.hihonor.search.feature.mainpage.data.local.model.SearchResultData"
-        private const val CLASS_APP_ITEM_DATA =
-            "com.hihonor.search.feature.mainpage.data.local.model.AppItemData"
-    }
+    // 独立版里这组常量在 companion object 中；合入后本类已是
+    // object，常量直接平铺（值一字未动）。
+    private const val TAG = "[SearchAlias]"
+    private const val LAUNCHER_PACKAGE = "com.hihonor.android.launcher"
+    private const val CLASS_RESULT_DATA =
+        "com.hihonor.search.feature.mainpage.data.local.model.ResultData"
+    private const val CLASS_INPUT_HINT_DATA =
+        "com.hihonor.search.feature.mainpage.data.local.model.InputHintData"
+    private const val CLASS_SEARCH_RESULT_DATA =
+        "com.hihonor.search.feature.mainpage.data.local.model.SearchResultData"
+    private const val CLASS_APP_ITEM_DATA =
+        "com.hihonor.search.feature.mainpage.data.local.model.AppItemData"
 }
