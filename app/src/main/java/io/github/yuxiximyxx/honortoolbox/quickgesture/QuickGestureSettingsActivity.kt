@@ -93,7 +93,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * v1.11.10：目标拆左右两组——主页分「左侧目标 / 右侧
  * 目标」两节，每节可选应用（走原两级页）或「AI 侧边栏」
  * （一键直选，手势从哪侧滑就从哪侧呼出）；选应用的两级
- * 页按当前编辑侧读写。偏好新增 left_*/right_* 键，旧
+ * 页按当前编辑侧读写。偏好新增 left、right 两组键，旧
  * mode/package/activity 键继续写（镜像左侧，供
  * ConfigStore 的迁移回退与旧版读）。初始值统一走
  * [ConfigStore.readMirrorConfig]，与 Provider 同源。
