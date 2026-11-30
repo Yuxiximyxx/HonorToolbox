@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -158,6 +159,7 @@ internal fun LockPanelScreen(onBack: () -> Unit, bottomInset: Dp = 0.dp) {
     CompositionLocalProvider(LocalLpBottomInset provides bottomInset) {
         Scaffold(
             containerColor = MiuixTheme.colorScheme.surface,
+            contentWindowInsets = WindowInsets(0.dp),
             topBar = {
                 SmallTopAppBar(
                     title = title,

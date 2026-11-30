@@ -2,6 +2,7 @@ package io.github.yuxiximyxx.honortoolbox
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,6 +35,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun AboutScreen(onBack: () -> Unit) {
     Scaffold(
         containerColor = MiuixTheme.colorScheme.surface,
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             SmallTopAppBar(
                 title = "关于",

@@ -6,6 +6,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -67,6 +68,7 @@ internal fun NavWakeScreen(onBack: () -> Unit, bottomInset: Dp = 0.dp) {
             return
         }
         Scaffold(
+            contentWindowInsets = WindowInsets(0.dp),
             topBar = {
                 TopAppBar(
                     title = "长按导航条唤醒",
@@ -278,6 +280,7 @@ internal fun NavWakeScreen(onBack: () -> Unit, bottomInset: Dp = 0.dp) {
             onDone()
         }
         Scaffold(
+            contentWindowInsets = WindowInsets(0.dp),
             topBar = {
                 TopAppBar(
                     title = "选择可唤起的应用",

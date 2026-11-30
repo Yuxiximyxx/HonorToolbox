@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -263,6 +264,10 @@ internal fun QuickGestureScreen(onExit: () -> Unit, bottomInset: Dp = 0.dp) {
 
     Scaffold(
         containerColor = MiuixTheme.colorScheme.surface,
+        // 沉浸口径与宿主一级页一致（MainActivity v1.7.3 定版）：
+        // contentWindowInsets 清零，否则 miuix 默认的 systemBars
+        // 会进 innerPadding 把内容视口框离物理底边、底部留死带。
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             SmallTopAppBar(
                 title = pageTitle,

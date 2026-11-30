@@ -2,6 +2,7 @@ package io.github.yuxiximyxx.honortoolbox.libraryplus.ui
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -81,6 +82,9 @@ fun MiuixPage(
     val scroll = MiuixScrollBehavior()
     val state = listState ?: rememberLazyListState()
     Scaffold(
+        // 与宿主一级页同口径（MainActivity v1.7.3 定版）：清零
+        // contentWindowInsets，内容不被系统栏 inset 框住。
+        contentWindowInsets = WindowInsets(0.dp),
         topBar = {
             TopAppBar(
                 title = title,
