@@ -241,6 +241,7 @@ final class KeyboardInlineUi {
         LinearLayout cards = new LinearLayout(context);
         cards.setGravity(singleCard ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
         SuggestionScroller scroller = new SuggestionScroller(context, cards);
+        scroller.setEdgeAnchor(candidate);
         bar.addView(scroller, new LinearLayout.LayoutParams(0, MATCH_PARENT, 1));
 
         LinearLayout pinned = new LinearLayout(context);
@@ -350,6 +351,7 @@ final class KeyboardInlineUi {
         LinearLayout cards = new LinearLayout(context);
         cards.setGravity(singleCard ? Gravity.CENTER : Gravity.CENTER_VERTICAL);
         SuggestionScroller scroller = new SuggestionScroller(context, cards);
+        scroller.setEdgeAnchor(candidate);
         bar.addView(scroller, new LinearLayout.LayoutParams(0, MATCH_PARENT, 1));
 
         LinearLayout pinned = new LinearLayout(context);
@@ -607,29 +609,44 @@ final class KeyboardInlineUi {
         private final Rect appliedViewport = new Rect();
         private boolean appliedVisible;
         private SurfaceControl clipLayer;
-        // 两端渐变模糊（v1.11.3 正式方案，blurtest 已真机验通）：颜色渐变
-        // 路线已定案作废——候选栏底是 GradientDrawable、无纯
-        // 色可取，深浅信号又读错源，v1.11.2 在浅色下画出黑
-        // 带。本方案改走背景模糊：左右每端 STRIP_COUNT 条无
-        // 缓冲子层压在裁切层之上（layer 2），alpha 与 blur
-        // 半径自内向外双递增，芯片滑到两端渐进变糊。blur 经
-        // 反射调用 @hide 的 Transaction.setBackgroundBlurRadius
-        // （公开 SDK 没有），靠 InlineFillHook 在输入法进程
-        // 做的 HiddenApiBypass 豁免放行。几何与裁切层同款：
-        // 不设 position、crop 用视口坐标。只在该方向还能滚
-        // 动（边缘确实在切内容）时显示。
-        private static final int STRIP_COUNT = 6;
+        // 两端渐变模糊（v1.11.4 修正版）：颜色渐变路线已定案作
+        // 废（候选栏底是 GradientDrawable、无纯色可取）。背景
+        // 模糊路线 blurtest 验通，但 v1.11.3 真机呈现两处不对，
+        // 本版按定案修正：
+        // ①奶白罩+矩形硬边——条带原先用普通 Builder 建无缓冲
+        // 层，自身填充行为未定义，在本机 SF 上合成出浅色填充；
+        // 且 6 条线性台阶（alpha/半径 1/6…6/6）边界成硬线。
+        // 改走平台配方：条带建为 effect 层（@hide 的
+        // Builder.setEffectLayer，带 NO_COLOR_FILL、自身零填
+        // 充，画面里出现的只能是被它模糊的背景），条数加密到
+        // 12、强度改 smoothstep 曲线，台阶与内缘硬边消除。
+        // ②位置内缩——条带原先锚在 scroller 自身 viewport 的
+        // 左右界上，而 scroller 被 logo 区（左）与 pinned 区+
+        // 栏右内边距（右）夹在候选窗中间，带自然戳在栏中间。
+        // 改锚候选窗（edgeAnchor）的 surface 界：左带左缘=
+        // 窗左缘、右带右缘=窗右缘，竖直贯通窗高。
+        // blur 半径经反射调用 @hide 的
+        // Transaction.setBackgroundBlurRadius，靠 InlineFillHook
+        // 在输入法进程做的 HiddenApiBypass 豁免放行。条带压在
+        // 裁切层之上（layer 2）、不设 position、crop 用 surface
+        // 坐标。只在该方向还能滚动（边缘确实在切内容）时显示。
+        private static final int STRIP_COUNT = 12;
         private final int fadeWidth;
         private final int maxBlurRadius;
         private SurfaceControl[] blurLeftStrips;
         private SurfaceControl[] blurRightStrips;
-        private final Rect blurViewport = new Rect();
+        private View edgeAnchor;
+        private final int[] anchorLocation = new int[2];
+        private final Rect blurZoneApplied = new Rect();
         private boolean blurLeftShown;
         private boolean blurRightShown;
         private static Method backgroundBlurMethod;
         private static boolean backgroundBlurMethodResolved;
         private static boolean blurInvokeLogged;
         private static boolean blurFailureLogged;
+        private static Method effectLayerMethod;
+        private static boolean effectLayerMethodResolved;
+        private static boolean effectLayerFailureLogged;
         private final ViewTreeObserver.OnPreDrawListener updateClip = () -> {
             updateClipLayer();
             return true;
@@ -644,6 +661,24 @@ final class KeyboardInlineUi {
             setOverScrollMode(View.OVER_SCROLL_NEVER);
             setFillViewport(true);
             addView(cards, new LayoutParams(WRAP_CONTENT, MATCH_PARENT));
+        }
+
+        // 条带的锚：候选窗本身。条带贴窗的左右缘、贯通窗高，
+        // 不再贴 scroller 自身（被 logo/pinned 夹在中间）的边缘。
+        void setEdgeAnchor(View anchor) {
+            edgeAnchor = anchor;
+        }
+
+        // 条带区（surface 坐标）：优先用候选窗的 bounds；锚不
+        // 可用（未布局/已分离）时回退 scroller 自身 viewport。
+        private Rect blurZone() {
+            if (edgeAnchor != null && edgeAnchor.getWidth() > 0 && edgeAnchor.getHeight() > 0) {
+                edgeAnchor.getLocationInSurface(anchorLocation);
+                return new Rect(anchorLocation[0], anchorLocation[1],
+                        anchorLocation[0] + edgeAnchor.getWidth(),
+                        anchorLocation[1] + edgeAnchor.getHeight());
+            }
+            return new Rect(viewport);
         }
 
         void clipSurface(InlineContentView content) {
@@ -705,7 +740,7 @@ final class KeyboardInlineUi {
                     blurRightStrips = null;
                     blurLeftShown = false;
                     blurRightShown = false;
-                    blurViewport.setEmpty();
+                    blurZoneApplied.setEmpty();
                 }
             }
             super.onDetachedFromWindow();
@@ -765,16 +800,15 @@ final class KeyboardInlineUi {
             if (blurLeftStrips != null) {
                 return;
             }
-            // 条带全部无缓冲：不设 bufferSize，外观只由 crop +
-            // alpha + backgroundBlurRadius 决定（颜色渐变时代的
+            // 条带全部建为 effect 层（NO_COLOR_FILL）：自身零填
+            // 充，外观只由 crop + alpha + backgroundBlurRadius
+            // 决定，不带任何罩色（颜色渐变时代的
             // setBufferSize/lockCanvas 整套已随 drawFade 移除）。
             SurfaceControl[] left = new SurfaceControl[STRIP_COUNT];
             SurfaceControl[] right = new SurfaceControl[STRIP_COUNT];
             for (int i = 0; i < STRIP_COUNT; i++) {
-                left[i] = new SurfaceControl.Builder()
-                        .setName("Inline autofill blur left " + i).build();
-                right[i] = new SurfaceControl.Builder()
-                        .setName("Inline autofill blur right " + i).build();
+                left[i] = buildStrip("Inline autofill blur left " + i);
+                right[i] = buildStrip("Inline autofill blur right " + i);
             }
             boolean attached = true;
             for (int i = 0; i < STRIP_COUNT; i++) {
@@ -790,9 +824,58 @@ final class KeyboardInlineUi {
             }
             blurLeftStrips = left;
             blurRightStrips = right;
-            blurViewport.setEmpty();
+            blurZoneApplied.setEmpty();
             XposedBridge.log("Inline blur strips attached (maxRadius=" + maxBlurRadius + ")");
             updateBlurStrips(root);
+        }
+
+        // 建一条 effect 层条带：@hide 的 Builder.setEffectLayer
+        // 经反射调用（HiddenApiBypass 豁免后应可达），解析失败
+        // 退回普通无缓冲层并打一行失败日志（定案用）。
+        private static SurfaceControl buildStrip(String name) {
+            SurfaceControl.Builder builder = new SurfaceControl.Builder().setName(name);
+            Method effectLayer = effectLayerMethod();
+            if (effectLayer != null) {
+                try {
+                    effectLayer.invoke(builder);
+                } catch (Throwable t) {
+                    logEffectLayerFailure(t);
+                }
+            }
+            return builder.build();
+        }
+
+        private static Method effectLayerMethod() {
+            if (!effectLayerMethodResolved) {
+                effectLayerMethodResolved = true;
+                try {
+                    Method method = SurfaceControl.Builder.class.getDeclaredMethod("setEffectLayer");
+                    method.setAccessible(true);
+                    effectLayerMethod = method;
+                } catch (Throwable first) {
+                    try {
+                        effectLayerMethod = HiddenApiBypass.getDeclaredMethod(
+                                SurfaceControl.Builder.class, "setEffectLayer");
+                    } catch (Throwable second) {
+                        logEffectLayerFailure(second);
+                    }
+                }
+            }
+            return effectLayerMethod;
+        }
+
+        private static void logEffectLayerFailure(Throwable t) {
+            if (effectLayerFailureLogged) {
+                return;
+            }
+            effectLayerFailureLogged = true;
+            Throwable cause = t;
+            if (t instanceof InvocationTargetException
+                    && ((InvocationTargetException) t).getCause() != null) {
+                cause = ((InvocationTargetException) t).getCause();
+            }
+            XposedBridge.log("Inline blur: setEffectLayer FAILED: "
+                    + cause.getClass().getSimpleName() + ": " + cause.getMessage());
         }
 
         private boolean reparentStrip(AttachedSurfaceControl root, SurfaceControl strip) {
@@ -810,30 +893,31 @@ final class KeyboardInlineUi {
             if (blurLeftStrips == null || blurRightStrips == null || root == null) {
                 return;
             }
-            int height = viewport.height();
-            boolean base = shouldShowSurface() && height > 0 && fadeWidth > 0;
+            Rect zone = blurZone();
+            boolean base = shouldShowSurface() && zone.height() > 0 && fadeWidth > 0;
             boolean showLeft = base && canScrollHorizontally(-1);
             boolean showRight = base && canScrollHorizontally(1);
-            boolean geometryChanged = !viewport.equals(blurViewport);
+            boolean geometryChanged = !zone.equals(blurZoneApplied);
             if (!geometryChanged && showLeft == blurLeftShown && showRight == blurRightShown) {
                 return;
             }
             try (SurfaceControl.Transaction transaction = new SurfaceControl.Transaction()) {
                 for (int p = 0; p < STRIP_COUNT; p++) {
-                    // p 自边缘向内数：p=0 最外侧（贴边）、p=最末条
-                    // 最内侧。强度自内向外递增——内侧 1/6、外侧
-                    // 6/6：alpha 与 blur 半径同乘该强度，对 SF 按
-                    // alpha 调制 blur 或按层均匀 blur 两种合成
-                    // 行为都不敏感（试验方案的设计要点）。
-                    float strength = (STRIP_COUNT - p) / (float) STRIP_COUNT;
+                    // p 自边缘向内数：p=0 最外侧（贴窗边）、p=最末
+                    // 条最内侧。强度走 smoothstep 曲线自内向外递
+                    // 增：最内侧 t=1/12 时强度≈0.02（内缘硬边消
+                    // 失）、最外侧满强度；alpha 与 blur 半径同乘
+                    // 该强度，alpha 只调制模糊的显隐、不带填充。
+                    float t = (STRIP_COUNT - p) / (float) STRIP_COUNT;
+                    float strength = t * t * (3f - 2f * t);
                     int radius = Math.round(maxBlurRadius * strength);
                     SurfaceControl leftStrip = blurLeftStrips[p];
-                    transaction.setCrop(leftStrip, stripRect(true, p))
+                    transaction.setCrop(leftStrip, stripRect(zone, true, p))
                             .setAlpha(leftStrip, strength)
                             .setVisibility(leftStrip, showLeft);
                     applyBackgroundBlur(transaction, leftStrip, radius);
                     SurfaceControl rightStrip = blurRightStrips[p];
-                    transaction.setCrop(rightStrip, stripRect(false, p))
+                    transaction.setCrop(rightStrip, stripRect(zone, false, p))
                             .setAlpha(rightStrip, strength)
                             .setVisibility(rightStrip, showRight);
                     applyBackgroundBlur(transaction, rightStrip, radius);
@@ -842,20 +926,21 @@ final class KeyboardInlineUi {
             }
             blurLeftShown = showLeft;
             blurRightShown = showRight;
-            blurViewport.set(viewport);
+            blurZoneApplied.set(zone);
         }
 
-        // 第 p 条（自边缘向内数）的裁切矩形：视口（Surface）
-        // 坐标，与裁切层同款——不设 position、靠 crop 定位。
-        private Rect stripRect(boolean leftSide, int p) {
+        // 第 p 条（自边缘向内数）的裁切矩形：锚在候选窗 zone
+        // 的左右缘、竖直贯通 zone 全高（surface 坐标）——不设
+        // position、靠 crop 定位，与裁切层同款。
+        private Rect stripRect(Rect zone, boolean leftSide, int p) {
             int inner = Math.round(fadeWidth * p / (float) STRIP_COUNT);
             int outer = Math.round(fadeWidth * (p + 1) / (float) STRIP_COUNT);
             if (leftSide) {
-                return new Rect(viewport.left + inner, viewport.top,
-                        viewport.left + outer, viewport.bottom);
+                return new Rect(zone.left + inner, zone.top,
+                        zone.left + outer, zone.bottom);
             }
-            return new Rect(viewport.right - outer, viewport.top,
-                    viewport.right - inner, viewport.bottom);
+            return new Rect(zone.right - outer, zone.top,
+                    zone.right - inner, zone.bottom);
         }
 
         // @hide 的 Transaction.setBackgroundBlurRadius 反射

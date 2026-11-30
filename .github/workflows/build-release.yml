@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/HonorToolbox-1.11.3-release.apk
+          cp "$SRC" dist/HonorToolbox-1.11.4-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.3-release.apk
+          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.4-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,41 +66,39 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.3
-          name: 荣耀工具箱 1.11.3
+          tag_name: v1.11.4
+          name: 荣耀工具箱 1.11.4
           prerelease: false
           body: |
-            ## 荣耀工具箱 1.11.3
+            ## 荣耀工具箱 1.11.4
 
             ### 本版变化
 
-            内联填充候选栏两端的消隐由「渐变色」
-            改为「渐变模糊」，并按强磨砂标准加
-            强：模糊半径上限 48dp、渐变带宽
-            44dp，两端各 6 条条带、alpha 与模
-            糊半径自内向外递增，芯片滑到边缘
-            完全溶化成色块、向内渐次清晰。其
-            余功能与 1.11.2 完全相同。
+            修内联填充候选栏两端渐变模糊的呈现
+            （1.11.3 真机反馈：两条竖带戳在栏中
+            间、带奶白罩感、边缘是硬的）：
 
-            ### 实现与验证
+            - **位置**：条带原先锚在滚动区自身
+              的左右界上，而滚动区被候选窗左侧
+              的 logo 区与右侧的固定芯片区夹在
+              中间，带自然内缩。本版改锚候选窗
+              本身：左带左缘贴窗左缘、右带右缘
+              贴窗右缘，竖直贯通整栏高。
+            - **质感**：条带改建为系统 effect
+              层（自身零填充，画面里出现的只能
+              是被模糊的背景），不再有奶白罩；
+              条数由每端 6 条加密到 12 条，强
+              度改走 smoothstep 曲线，芯片滑向
+              边缘时渐进渐出：越靠边糊得越重、
+              到最边完全溶成色块，内侧过渡平
+              滑、无台阶硬边。模糊上限仍为
+              48dp、带宽仍为 44dp。
 
-            颜色渐变路线已定案作废：微信候选栏
-            的底是渐变色而非纯色、无底色可取，
-            深浅判定又读错了信号源，1.11.2 在
-            浅色下画出两条黑带。新方案走背景模
-            糊：模糊接口（SurfaceControl 的
-            setBackgroundBlurRadius）是系统隐
-            藏接口、公开 SDK 没有，靠 LSPosed
-            的 HiddenApiBypass 在输入法进程豁
-            免后反射调用，给候选栏子层设背景模
-            糊。试验构建 1.11.3-blurtest 已真机
-            验通：豁免生效、反射调通、合成器认
-            账，黑带消失、两端雾化消隐；本版在
-            其基础上只加强模糊参数，逻辑未动。
+            其余功能与 1.11.3 完全相同。
 
             ### 装前须知
 
             - 装好后**强停微信输入法**（或软重启）
               才会加载新代码；
-            - LSPosed 作用域与 1.11.2 相同，不用改。
+            - LSPosed 作用域与 1.11.3 相同，不用改。
           files: dist/*.apk
