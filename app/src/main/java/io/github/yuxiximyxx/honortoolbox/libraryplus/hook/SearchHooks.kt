@@ -9,6 +9,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
@@ -485,12 +486,13 @@ internal object SearchHooks {
      * 结果页 = 标签栏（ResultModel$Tab，TabStrategy 渲染）+ 内容 ViewPager2（ResultModel$TabContent，TabContentStrategy 渲染）。
      * 两者构造参数都是 (Query, TabModel 选中项, List<TabModel> 全部标签, padding[, boolean])。
      * - 只看本机（onlyLocal）：两个列表都只留 id=0（本机），选中项改成本机 → 内容页只有
-     *   本机一页；标签行由下方 TabStrategy hook 轻量隐藏（bind 时直接置 GONE）。
+     *   本机一页；标签行由下方 TabStrategy hook 隐藏（见该处注释的版本沿革：
+     *   v1.11.10 只置 itemView GONE 留下空白带，v1.11.11 改为对行根视图
+     *   GONE + 高度/边距置零）。
      *   历史教训：v1.11.7 的旧实现用折叠引擎隐藏标签行（GONE + 高度/边距置零 +
      *   collapsed 注册表 + 进程级 setVisibility 钉死），与新版宿主本机页的嵌套
      *   滚动 + 异步楼层加载冲突，结果页半渲染且滑不动；v1.11.9 曾改成只切选中、
-     *   保留标签，但小乐明确只要无标签的本机结果，v1.11.10 起恢复裁剪、隐藏
-     *   改走轻量路径（只动 visibility，见下方 hook）。
+     *   保留标签，但小乐明确只要无标签的本机结果，v1.11.10 起恢复裁剪。
      * - 否则按 hideTabs 去掉指定标签（实验性）。
      * TabModel：第一个 long 字段 = id（0 本机、1 综合、2 YOYO/AI、6 AI 搜索、3 网页、4 应用、5 游戏、100 小红书）；
      * 静态 copy(TabModel, selected:Z, index:I, padding, mask:I)，mask 中 bit4=保留原 selected、bit8=保留原 index。
@@ -558,13 +560,21 @@ internal object SearchHooks {
             }
         }
 
-        // 只看本机时轻量隐藏整行标签栏（v1.11.10）：只在 TabStrategy 的
-        // create/bind 后把 itemView 直接置 GONE（关时恢复 VISIBLE），每次
-        // bind 都设。严禁再用旧折叠重家伙：不改 layoutParams/高度/边距、
-        // 不登记 collapsed 弱表、不借 hookViewEngine 的 collapse、不用
-        // 进程级 setVisibility 钉死——v1.11.7 的冻结正是那套弄坏的。
-        // hookViewEngine 本体保留不动（hideCards/hideHome 仍在共用），
-        // 但 onlyLocal 路径不得再调用它。
+        // 只看本机时隐藏整行标签栏（v1.11.11 改法）：v1.11.10 的轻量版只把
+        // holder.itemView 置 GONE——真机上标签内容没了、行高却还在（结果页
+        // 顶部留一条空白带、内容没上移），且那条日志走 Lg.d 只进 logcat，
+        // LSPosed 导出里零条、无从核对。本版在 TabStrategy 的 create/bind
+        // 后定位标签行在外层 RecyclerView 里真正占位的「行根」视图（从
+        // itemView 沿父链向上：第一个 layoutParams 是
+        // RecyclerView.LayoutParams 的视图，或父级就是 RecyclerView 的
+        // 那个视图），对行根做 visibility=GONE + LayoutParams 高度置 0、
+        // 上下边距置 0——只动这一个视图实例本身；关开关时在 bind 里恢复
+        // VISIBLE + 高度 WRAP_CONTENT。仍然严禁旧折叠引擎三件套：不 hook
+        // View.setVisibility/setLayoutParams、不登记 collapsed 注册表、
+        // 不做进程级钉死（hookViewEngine 本体保留给 hideCards/hideHome
+        // 共用，onlyLocal 路径不调用它）。每次 bind 命中都用 Lg.i 打行
+        // （logcat 与 LSPosed 双通道可见），并附视图链诊断（itemView 起
+        // 向上数层的类名与 lp 高度、标注命中的行根），真机一眼可核对。
         safe("TabStrategy(hideTabRowLight)") {
             val vh = XposedHelpers.findClass(VIEW_HOLDER, cl)
             val cls = XposedHelpers.findClass("$S.feature.resultpage.presentation.adapter.strategy.TabStrategy", cl)
@@ -578,19 +588,94 @@ internal object SearchHooks {
                 XposedBridge.hookMethod(m, after("tabRow") { p ->
                     val holder = if (isCreate) p.result else p.args[0]
                     val item = holder?.let { XposedHelpers.getObjectField(it, "itemView") } as? View ?: return@after
+                    val root = tabRowRoot(item)
                     if (sc.onlyLocal) {
-                        if (item.visibility != View.GONE) {
-                            item.visibility = View.GONE
-                            Lg.d("tab row hidden (light)")
-                        }
-                    } else if (item.visibility == View.GONE) {
-                        item.visibility = View.VISIBLE
+                        collapseTabRow(root)
+                        Lg.i("tab row collapsed (light) ${tabChainDesc(item, root)}")
+                    } else {
+                        restoreTabRow(root)
                     }
                 })
                 n++
             }
             require(n > 0) { "no create/bind method" }
         }
+    }
+
+    /**
+     * 标签行占位根定位：从 holder.itemView 沿父链向上，第一个
+     * layoutParams 为 RecyclerView.LayoutParams 的视图即行根；
+     * 若先撞上父级就是 RecyclerView，则当前视图就是行根（未 attach
+     * 时 lp 尚未被 RecyclerView 转换，按当前视图下手、attach 时
+     * RecyclerView 会按 lp 的宽高/边距生成自己的 LayoutParams）。
+     */
+    private fun tabRowRoot(itemView: View): View {
+        var v = itemView
+        var guard = 0
+        while (guard++ < 8) {
+            if (v.layoutParams is RecyclerView.LayoutParams) return v
+            val parent = v.parent as? View ?: return v
+            if (parent is RecyclerView) return v
+            v = parent
+        }
+        return v
+    }
+
+    /** 折叠行根：GONE + 高度 0 + 上下边距 0，只动这一个视图实例。 */
+    private fun collapseTabRow(root: View) {
+        if (root.visibility != View.GONE) root.visibility = View.GONE
+        val lp = root.layoutParams ?: return
+        var changed = false
+        if (lp.height != 0) {
+            lp.height = 0
+            changed = true
+        }
+        if (lp is ViewGroup.MarginLayoutParams) {
+            if (lp.topMargin != 0) {
+                lp.topMargin = 0
+                changed = true
+            }
+            if (lp.bottomMargin != 0) {
+                lp.bottomMargin = 0
+                changed = true
+            }
+        }
+        if (changed) root.layoutParams = lp
+    }
+
+    /**
+     * 恢复行根（关开关时 bind 里调用）：可见性回 VISIBLE、高度回
+     * WRAP_CONTENT（行布局 item_search_local_tag 根的声明值）。
+     * 边距原值无处保存（不许登记注册表），且该行的间距本由 bind 时
+     * 写入内层 ConstraintLayout 的 padding 承担、行根边距为 0，
+     * 故恢复时不动边距。
+     */
+    private fun restoreTabRow(root: View) {
+        val lp = root.layoutParams
+        if (lp != null && lp.height == 0) {
+            lp.height = ViewGroup.LayoutParams.WRAP_CONTENT
+            root.layoutParams = lp
+        }
+        if (root.visibility == View.GONE) root.visibility = View.VISIBLE
+    }
+
+    /** 视图链诊断：itemView 起向上最多 5 层的类名与 lp 高度，命中的行根带 [root] 标注。 */
+    private fun tabChainDesc(item: View, root: View): String {
+        val sb = StringBuilder()
+        var v: View? = item
+        var depth = 0
+        while (v != null && depth < 5) {
+            if (depth > 0) sb.append(" <- ")
+            sb.append(v.javaClass.simpleName)
+            sb.append("(lpH=").append(v.layoutParams?.height ?: -999).append(')')
+            if (v === root) {
+                sb.append("[root]")
+                break
+            }
+            v = v.parent as? View
+            depth++
+        }
+        return sb.toString()
     }
 
     // ================================================================== 搜索引擎

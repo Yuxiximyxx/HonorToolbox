@@ -3,9 +3,11 @@ package io.github.yuxiximyxx.honortoolbox.quickgesture
 import io.github.yuxiximyxx.honortoolbox.BuildConfig
 
 import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.VibratorManager
@@ -87,9 +89,13 @@ import java.io.File
  * 左右分设 + AI 侧边栏目标（v1.11.10）：目标按滑动侧
  * 分左右两组（配置见 ConfigStore 类注的迁移口径）。
  * 侧别不在快服务链路里（Intent extras / AIDL 触摸流 /
- * Provider 三路定案均无）——由桌面进程的
- * [QuickGestureSideHook] 按手势起始触摸点给 Intent 塞
- * [EXTRA_SIDE]；无 extra 时回退左侧目标并记日志。
+ * Provider 三路定案均无）。v1.11.10 曾由桌面进程的
+ * [QuickGestureSideHook] 给手势 Intent 塞 [EXTRA_SIDE]，
+ * 真机全程未命中（打标点 execStartActivity 不经那条
+ * 链）；v1.11.11 改走模块自有广播：桌面侧底角 DOWN 即
+ * 发 [GESTURE_SIDE_ACTION]，本类注册接收器把最近侧别
+ * 缓存在进程内，决策优先消费未过期的广播侧别，其次
+ * mc_side extra，再回退左侧目标并记日志。
  * 目标 mode=sidebar 时不拉应用，改向智慧多窗进程内的
  * [DockSidebarHook] 发一条异步广播，由它在进程内调
  * 宿主自家 AIDL 实现 connect(左=1/右=2) 呼出侧边栏
@@ -105,7 +111,7 @@ class QuickGestureHook : IXposedHookLoadPackage {
 
     companion object {
         private const val TAG = "[QuickGesture]"
-        private const val TARGET_PACKAGE = "com.hihonor.servicecenter"
+        const val TARGET_PACKAGE = "com.hihonor.servicecenter"
         private const val LAUNCHER_ACTIVITY =
             "com.hihonor.servicecardcenter.activity.LauncherActivity"
         private const val FROM_TAG_KEY = "from_tag"
@@ -117,6 +123,23 @@ class QuickGestureHook : IXposedHookLoadPackage {
          * left/right，本类决策点读它分左右目标。
          */
         const val EXTRA_SIDE = "mc_side"
+
+        /**
+         * 侧别广播（v1.11.11）：桌面进程的 [QuickGestureSideHook]
+         * 在底角 DOWN 时发来，载荷 = 手势侧别 + 发送时刻。本类
+         * 在宿主 Application.onCreate 后注册接收器，把最近侧别
+         * 缓存在进程内静态量，决策点优先消费（见
+         * [SIDE_BROADCAST_FRESH_MS]）。v1.11.10 的 Intent 打标
+         * 通道真机全程未命中（execStartActivity 不经那条链），
+         * 就此改走广播；mc_side extra 降级为第二顺位兜底。
+         */
+        const val GESTURE_SIDE_ACTION =
+            "io.github.yuxiximyxx.honortoolbox.action.GESTURE_SIDE"
+        const val GESTURE_SIDE_EXTRA_SIDE = "side"
+        const val GESTURE_SIDE_EXTRA_TS = "ts"
+
+        /** 侧别广播缓存的新鲜度窗口：手势从起到决策远短于此。 */
+        private const val SIDE_BROADCAST_FRESH_MS = 3_000L
 
         /** AI 侧边栏调出广播（v1.11.10，接法 B）：发往智慧多窗进程内的 [DockSidebarHook] 接收器。 */
         const val SIDEBAR_ACTION =
@@ -170,6 +193,38 @@ class QuickGestureHook : IXposedHookLoadPackage {
     @Volatile
     private var pendingGesture: PendingGesture? = null
 
+    /** 侧别广播接收器每进程只注册一次（v1.11.11）。 */
+    private val sideReceiverArmed = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** 广播缓存的最近侧别与其到达时刻（本进程内静态量口径）。 */
+    @Volatile
+    private var broadcastSide: String? = null
+
+    @Volatile
+    private var broadcastSideAtMs = 0L
+
+    /**
+     * 侧别广播接收器（v1.11.11）：桌面进程底角 DOWN 时发来，
+     * 这里只更新进程内缓存，不做任何决策期跨进程调用。
+     */
+    private val sideReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            try {
+                val side = intent?.getStringExtra(GESTURE_SIDE_EXTRA_SIDE) ?: return
+                if (side != GestureConfig.SIDE_LEFT &&
+                    side != GestureConfig.SIDE_RIGHT
+                ) {
+                    return
+                }
+                broadcastSide = side
+                broadcastSideAtMs = System.currentTimeMillis()
+                diag("side: broadcast received side=$side")
+            } catch (t: Throwable) {
+                diag("side receiver error: ${t.javaClass.name}: ${t.message}")
+            }
+        }
+    }
+
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
         if (lpparam.packageName != TARGET_PACKAGE) return
         try {
@@ -194,6 +249,9 @@ class QuickGestureHook : IXposedHookLoadPackage {
                         override fun afterHookedMethod(param: MethodHookParam) {
                             try {
                                 val app = param.thisObject as? Context ?: return
+                                if (sideReceiverArmed.compareAndSet(false, true)) {
+                                    registerSideReceiver(app)
+                                }
                                 if (warmArmed.compareAndSet(false, true)) {
                                     warmConfigCache(app)
                                 }
@@ -307,6 +365,28 @@ class QuickGestureHook : IXposedHookLoadPackage {
             seedConfigCache()
         } catch (t: Throwable) {
             diag("install FAILED: ${t.javaClass.name}: ${t.message}")
+        }
+    }
+
+    /**
+     * 注册侧别广播接收器（v1.11.11）：宿主 Application
+     * 就绪后注册一次。发送方是桌面进程（异 uid），宿主
+     * targetSdk 高，运行时接收器必须带 RECEIVER_EXPORTED
+     * 标志（与 DockSidebarHook 的注册口径一致）。
+     */
+    private fun registerSideReceiver(appContext: Context) {
+        try {
+            val filter = IntentFilter(GESTURE_SIDE_ACTION)
+            appContext.registerReceiver(
+                sideReceiver, filter, null, null,
+                Context.RECEIVER_EXPORTED,
+            )
+            diag("side receiver installed in servicecenter")
+        } catch (t: Throwable) {
+            diag(
+                "side receiver register FAILED: " +
+                    "${t.javaClass.name}: ${t.message}"
+            )
         }
     }
 
@@ -492,22 +572,54 @@ class QuickGestureHook : IXposedHookLoadPackage {
             )
             return false
         }
-        // v1.11.10：按侧别选目标。侧别由桌面进程给手势
-        // Intent 塞的 mc_side extra 带来；无 extra / 值非法
-        // 时回退左侧目标并记日志（迁移配置左右相同，老
-        // 行为不变）。侧别判定行每次手势都记，真机首验
-        // 对照左右各滑一次即可核对信号对不对。
+        // 按侧别选目标。侧别来源优先级（v1.11.11）：
+        // ①桌面进程底角 DOWN 广播的进程内缓存（未过期）；
+        // ②手势 Intent 上的 mc_side extra（v1.11.10 通道，
+        // 真机未命中，保留作兜底）；③回退左侧目标（迁移
+        // 配置左右相同，老行为不变）。决策行每次手势都记
+        // 并注明来源（source=broadcast/extra/fallback），
+        // 真机首验对照左右各滑一次即可核对信号对不对。
         val sideRaw = try {
             intent?.getStringExtra(EXTRA_SIDE)
         } catch (t: Throwable) {
             null
         }
-        val sideKnown = sideRaw == GestureConfig.SIDE_LEFT ||
-            sideRaw == GestureConfig.SIDE_RIGHT
-        val side = if (sideKnown) sideRaw else null
+        val cachedSide = broadcastSide
+        val cachedAge = if (broadcastSideAtMs > 0L) {
+            System.currentTimeMillis() - broadcastSideAtMs
+        } else {
+            -1L
+        }
+        val cachedFresh = (cachedSide == GestureConfig.SIDE_LEFT ||
+            cachedSide == GestureConfig.SIDE_RIGHT) &&
+            cachedAge in 0..SIDE_BROADCAST_FRESH_MS
+        val side: String?
+        val sideSource: String
+        when {
+            cachedFresh -> {
+                side = cachedSide
+                sideSource = "broadcast"
+            }
+            sideRaw == GestureConfig.SIDE_LEFT ||
+                sideRaw == GestureConfig.SIDE_RIGHT -> {
+                side = sideRaw
+                sideSource = "extra"
+            }
+            else -> {
+                side = null
+                sideSource = "fallback"
+            }
+        }
         diag(
-            "$source side=${side ?: "unknown->left"}" +
-                if (sideKnown) "" else " (mc_side=$sideRaw)"
+            when (sideSource) {
+                "broadcast" ->
+                    "$source side=$side source=broadcast (age=${cachedAge}ms)"
+                "extra" ->
+                    "$source side=$side source=extra"
+                else ->
+                    "$source side=unknown->left source=fallback " +
+                        "(mc_side=$sideRaw)"
+            }
         )
         val target = config.targetFor(side)
         if (!target.isConfigured) {

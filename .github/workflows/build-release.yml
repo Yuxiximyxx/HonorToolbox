@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.10-release.apk
+          cp "$SRC" dist/MagicCube-1.11.11-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.10-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.11-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,18 +66,18 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.10
-          name: 魔方 MagicCube 1.11.10
+          tag_name: v1.11.11
+          name: 魔方 MagicCube 1.11.11
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.10
+            ## 魔方 MagicCube 1.11.11
 
             ### 本版变化
 
-            **快服务手势改向：左右分设目标 + AI 侧边栏**：底角斜滑改向的目标拆成左侧、右侧两组分别设置（侧别由桌面进程按手势起始点判定），每侧可选一个应用，或选「AI 侧边栏」——从哪侧滑就从哪侧呼出智慧多窗侧边栏。旧配置自动迁移为左右同目标。需在 LSPosed 里新勾「智慧多窗」作用域。
+            **手势改向侧别传递改走广播**：v1.11.10 用「给拉起快服务的 Intent 塞侧别标记」的方式传递左右，真机上全程未命中（两侧滑都走了左侧目标）。本版改为桌面进程在底角按下时直接发模块广播、快服务进程内缓存最近侧别再决策，左右分设应可正常区分；请左右各滑一次验证，若仍不对请导出 LSPosed 日志（本版两侧都加了定音日志行）。
 
-            **「只看本机结果」恢复无标签形态（轻量实现）**：按反馈改回隐藏顶部标签、只显示本机结果；标签行改走轻量隐藏（仅置 GONE），不再用旧版会把结果页弄坏的折叠做法，结果完整可滑动。
+            **AI 侧边栏 hook 补定音日志**：智慧多窗进程内新增 [DockSidebar] 安装/抓实例/注册接收器三处日志，下次看日志即可分辨是作用域没生效还是 hook 没挂上。注意需在 LSPosed 里勾上「智慧多窗」作用域并强停一次智慧多窗。
 
-            注：快服务手势改向的设置页右上角重启按钮现会一并重启快服务、桌面与智慧多窗三个作用域。
+            **搜索页顶部空白带修复**：「只看本机结果」隐藏标签行时，上一版只藏了内容、行高还在，顶部留一条空白带。本版改为把标签行整行收掉（高度归零），结果应直接上移贴顶。
 
           files: dist/*.apk

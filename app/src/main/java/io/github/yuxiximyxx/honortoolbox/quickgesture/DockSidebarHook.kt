@@ -6,9 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import de.robv.android.xposed.XC_MethodHook
+import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import io.github.yuxiximyxx.honortoolbox.BuildConfig
+import java.io.File
 
 /**
  * AI 侧边栏调出（v1.11.10，接法 B）：在智慧多窗
@@ -59,6 +61,41 @@ object DockSidebarHook {
     @Volatile
     private var receiverRegistered = false
 
+    private val slogLock = Any()
+
+    /**
+     * [DockSidebar] 专用日志（v1.11.11 补可观测性）：
+     * XposedBridge.log + quickgesture.log 文件双通道，前缀
+     * 独立成 [DockSidebar]，与 [QuickGesture] 的 diag 分开
+     * 计数。v1.11.10 真机时 hndockbar 进程里工具箱零日志
+     * 行——到底是作用域没勾（模块根本没加载）还是 hook
+     * 装了没生效无从分辨；本版在 install 入口、抓到
+     * DockBinder、注册接收器三处各打一行定音，下次导出
+     * 日志一眼定案。
+     */
+    private fun slog(message: String) {
+        try {
+            XposedBridge.log("[DockSidebar] $message")
+        } catch (t: Throwable) {
+            // ignore
+        }
+        val line = "${System.currentTimeMillis()} [DockSidebar] $message\n"
+        synchronized(slogLock) {
+            for (path in listOf(
+                "/sdcard/Download/HonorToolbox/quickgesture.log",
+                "/sdcard/Download/quickgesture_probe.log",
+            )) {
+                try {
+                    val file = File(path)
+                    file.parentFile?.mkdirs()
+                    file.appendText(line)
+                } catch (t: Throwable) {
+                    // 写失败不影响 hook
+                }
+            }
+        }
+    }
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             try {
@@ -66,6 +103,10 @@ object DockSidebarHook {
                 val code = if (side == GestureConfig.SIDE_RIGHT) 2 else 1
                 val binder = dockBinder
                 if (binder == null) {
+                    slog(
+                        "show requested side=$side but DockBinder " +
+                            "not captured yet -> drop"
+                    )
                     QuickGestureHook.diag(
                         "sidebar: show requested side=$side but " +
                             "DockBinder not captured yet -> drop"
@@ -73,6 +114,7 @@ object DockSidebarHook {
                     return
                 }
                 XposedHelpers.callMethod(binder, "connect", code)
+                slog("connect($code) invoked (side=${side ?: "left"})")
                 QuickGestureHook.diag(
                     "sidebar: connect($code) invoked (side=${side ?: "left"})"
                 )
@@ -86,6 +128,9 @@ object DockSidebarHook {
 
     fun install(lpparam: XC_LoadPackage.LoadPackageParam) {
         if (lpparam.packageName != TARGET_PACKAGE) return
+        // 定音行前置：只要模块被加载进本进程，这行必出现；
+        // 它缺席即证明作用域未生效、hook 根本没装。
+        slog("hook installed in $TARGET_PACKAGE")
         val cl = lpparam.classLoader
         try {
             val viewModelCls = XposedHelpers.findClass(DOCK_VIEW_MODEL, cl)
@@ -95,6 +140,7 @@ object DockSidebarHook {
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         dockBinder = param.thisObject
+                        slog("DockBinder captured: ${param.thisObject}")
                         QuickGestureHook.diag("sidebar: DockBinder captured")
                     }
                 },
@@ -120,6 +166,7 @@ object DockSidebarHook {
                                 Context.RECEIVER_EXPORTED,
                             )
                             receiverRegistered = true
+                            slog("show receiver registered in $TARGET_PACKAGE")
                             QuickGestureHook.diag(
                                 "sidebar: show receiver registered in $TARGET_PACKAGE"
                             )

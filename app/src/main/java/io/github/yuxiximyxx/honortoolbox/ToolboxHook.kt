@@ -153,10 +153,10 @@ class ToolboxHook : IXposedHookLoadPackage, IXposedHookInitPackageResources {
                 // 判断与主进程判断，配置无总开关、各项默认关/跟随，
                 // 不经 FeatureGate（落盘语义与独立版一致）。
                 LibraryPlusHook().handleLoadPackage(lpparam)
-                // 快服务手势改向的侧别截获（v1.11.10）：给拉起
-                // 快服务的手势 Intent 塞 mc_side 左右标记，无
-                // 自有开关、只采集触摸起点与打标，见
-                // QuickGestureSideHook。
+                // 快服务手势改向的侧别采集（v1.11.10 起，
+                // v1.11.11 改走广播）：采集底角 DOWN 判定左右
+                // 后发模块自有广播给快服务决策点，无自有开关，
+                // 见 QuickGestureSideHook。
                 QuickGestureSideHook.install(lpparam)
             }
             "com.hihonor.hndockbar" -> {
