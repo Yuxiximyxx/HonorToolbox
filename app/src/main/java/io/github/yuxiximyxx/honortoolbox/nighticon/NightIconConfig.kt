@@ -11,9 +11,10 @@ import java.io.File
  *   restart_token，键名见 [Keys]）；
  * - light_icons / light_icons_backup / dark_icons /
  *   dark_icons_backup：两套主题解出的内层 zip。
- * 读侧对每个文件名都认正本与「name (n)」副本、取 mtime 最新
- * （与工具箱其他落盘通道同口径：设置侧经 MediaStore 写，
- * 卸载重装后新写入可能落到副本上）。
+ * 读侧对每个文件名都认正本与两种副本命名（「name (n)」与
+ * 扩展名感知的「stem (n).ext」）、取 mtime 最新（与工具箱
+ * 其他落盘通道同口径：设置侧经 MediaStore 写，卸载重装后
+ * 新写入可能落到副本上）。
  */
 object NightIconConfig {
 
@@ -73,14 +74,28 @@ object NightIconConfig {
             "${Keys.APPLY_TOKEN}=${state.applyToken}\n" +
             "${Keys.RESTART_TOKEN}=${state.restartToken}\n"
 
-    /** 按文件名找落盘文件：正本与「name (n)」副本取 mtime 最新；没有返回 null。 */
+    /**
+     * 落盘文件名匹配（写侧候选查询与读侧解析共用）：正本、
+     * 「name (n)」副本（序号加在扩展名之后）与「stem (n).ext」
+     * 副本（系统 insert 撞名时按扩展名感知改名）都认。
+     */
+    fun namePattern(name: String): Regex {
+        val dot = name.lastIndexOf('.')
+        val stem = if (dot > 0) name.substring(0, dot) else name
+        val ext = if (dot > 0) name.substring(dot) else ""
+        return Regex(
+            """(?:${Regex.escape(name)}( \(\d+\))?|${Regex.escape(stem)}( \(\d+\))?${Regex.escape(ext)})"""
+        )
+    }
+
+    /** 按文件名找落盘文件：正本与两种副本取 mtime 最新；没有返回 null。 */
     fun resolveFile(name: String): File? {
         val files = try {
             DIR.listFiles() ?: emptyArray()
         } catch (t: Throwable) {
             emptyArray()
         }
-        val pattern = Regex("""${Regex.escape(name)}( \(\d+\))?""")
+        val pattern = namePattern(name)
         var best: File? = null
         for (f in files) {
             if (!f.isFile || !pattern.matches(f.name)) continue

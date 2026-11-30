@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/HonorToolbox-1.11.4-release.apk
+          cp "$SRC" dist/HonorToolbox-1.11.5-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.4-release.apk
+          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.5-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,39 +66,41 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.4
-          name: 荣耀工具箱 1.11.4
+          tag_name: v1.11.5
+          name: 荣耀工具箱 1.11.5
           prerelease: false
           body: |
-            ## 荣耀工具箱 1.11.4
+            ## 荣耀工具箱 1.11.5
 
             ### 本版变化
 
-            修内联填充候选栏两端渐变模糊的呈现
-            （1.11.3 真机反馈：两条竖带戳在栏中
-            间、带奶白罩感、边缘是硬的）：
+            修「图标日夜切换」点「立即应用」时状态显示
+            「下发失败：配置写入失败」（图标本体下发
+            正常、只有 config.txt 写不下去）：
 
-            - **位置**：条带原先锚在滚动区自身
-              的左右界上，而滚动区被候选窗左侧
-              的 logo 区与右侧的固定芯片区夹在
-              中间，带自然内缩。本版改锚候选窗
-              本身：左带左缘贴窗左缘、右带右缘
-              贴窗右缘，竖直贯通整栏高。
-            - **质感**：条带改建为系统 effect
-              层（自身零填充，画面里出现的只能
-              是被模糊的背景），不再有奶白罩；
-              条数由每端 6 条加密到 12 条，强
-              度改走 smoothstep 曲线，芯片滑向
-              边缘时渐进渐出：越靠边糊得越重、
-              到最边完全溶成色块，内侧过渡平
-              滑、无台阶硬边。模糊上限仍为
-              48dp、带宽仍为 44dp。
+            - 根因：落盘目录里若有删不掉的存量
+              config.txt（多为独立版 NightIcon 时代
+              留下的异主文件），新写入会被系统改名成
+              扩展名感知副本「config (1).txt」，而
+              回读校验与桌面读侧只认「config.txt (n)」
+              式命名——校验恒失败、每次必现。
+            - 修复：回读校验改为直接验刚写到的那份
+              文件；正本删不掉时改走原地覆写，不再被
+              存量文件堵死；文件名匹配同时认
+              「config.txt (n)」与「config (n).txt」
+              两种副本（图标 zip 文件同理）；写入
+              通道的异常从此打 logcat（tag：
+              NightIconStore），再出问题能直接定案。
 
-            其余功能与 1.11.3 完全相同。
+            其余功能与 1.11.4 完全相同。
 
-            ### 装前须知
+            ### 一次性人工步骤（装后先做，再点立即应用）
 
-            - 装好后**强停微信输入法**（或软重启）
-              才会加载新代码；
-            - LSPosed 作用域与 1.11.3 相同，不用改。
+            1. 先手动清空这个目录里的全部文件：
+               /sdcard/Download/HonorToolbox/nighticon/
+            2. 再回工具箱「系统」页 →「图标日夜切换」
+               子页，点「立即应用」。
+
+            把独立版时代的存量文件一次清干净；之后
+            正常使用不用再清。
           files: dist/*.apk
