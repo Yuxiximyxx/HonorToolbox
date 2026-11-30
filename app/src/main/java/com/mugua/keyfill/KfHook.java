@@ -129,9 +129,9 @@ public final class KfHook {
                     protected void beforeHookedMethod(MethodHookParam param) {
                         Chain chain = new Chain(member, param.thisObject, param.args, false);
                         try {
-                            param.result = interceptor.intercept(chain);
+                            param.setResult(interceptor.intercept(chain));
                         } catch (Throwable t) {
-                            param.throwable = t;
+                            param.setThrowable(t);
                         }
                     }
                 });
