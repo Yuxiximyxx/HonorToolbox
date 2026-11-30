@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/HonorToolbox-1.11.0-release.apk
+          cp "$SRC" dist/HonorToolbox-1.11.1-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.0-release.apk
+          "$SDK/apksigner" verify --print-certs dist/HonorToolbox-1.11.1-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,42 +66,34 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.0
-          name: 荣耀工具箱 1.11.0
+          tag_name: v1.11.1
+          name: 荣耀工具箱 1.11.1
           body: |
-            ## 荣耀工具箱 1.11.0（新增内联填充）
+            ## 荣耀工具箱 1.11.1（热修：内联填充系统侧阻塞）
 
-            ### 本版改动（应用页新增功能，其余功能未动）
+            ### 本版改动（只修内联填充系统侧，其余功能未动）
 
-            新增「内联填充」（应用 → 内联填充，默认开）：
-            把路线 A 合并版（KeyFill + WeTypeInline 渲染
-            层，已以独立模块形态真机验通）整套搬进工具箱——
+            v1.11.0 的内联填充在系统框架（system_server）
+            侧安装期与闸门拦截体内同步读取配置
+            Provider——系统启动早期 Provider 未就绪，
+            同步 binder 调用堵死 system_server 主线程，
+            勾了「系统框架」作用域软重启后必现「用户
+            界面无响应」。
 
-            - 系统框架侧：按登记表翻开已适配输入法的内联
-              开关、给系统渲染管线换日/夜样式、MagicOS
-              缺失的渲染服务由工具箱自带（原解析为 null
-              时才顶上）；
-            - 输入法侧：给输入法的内联会话控制器直注请求/
-              响应回调，密码管理器（Monica 等）的建议
-              直接以芯片进候选栏，不再走系统下拉；
-            - 已适配：微信、超级小爱、搜狗、百度、讯飞、
-              豆包六款输入法（微信为完整移植，其余为
-              KeyFill 原适配机械平移）；
-            - 候选建议栏两端新增渐变淡出：芯片滑到左右
-              两端时溶进工具栏底色、不再硬切
-              （SurfaceControl 渐变层，只在该方向还能
-              滚动时出现）。
+            本版按原版 KeyFill 形态修复：
 
-            需要在 LSPosed 里给工具箱新勾「系统框架
-            （android）」与各输入法作用域；首次启用后软
-            重启一次。装好本版后请停用独立版 KeyFill 与
-            WeTypeInline，避免双重 hook。来源：KeyFill
-            （作者 木瓜_，Apache-2.0）+ 自有模块
-            WeTypeInline，关于页与 NOTICE 已补署名。
+            - 系统侧无条件安装，不再在安装期/拦截体内
+              读 Provider；闸门翻转恢复为纯字段写
+              （proceed → 比对登记表 → 置位）；
+            - 总开关只管输入法侧：系统侧闸门常开无害
+              （没有输入法侧接线就不会出建议），关闭
+              总开关后重启输入法即停止出建议；
+            - 输入法侧、渲染服务、候选栏两端渐变、
+              作用域清单均与 1.11.0 相同，未动。
 
-            **验法**：勾好作用域、软重启后打开 QQ 登录
-            页点账号/密码框，微信输入法候选栏应直接出现
-            Monica 的账号建议芯片；横向滑动建议条，两端
-            芯片应渐变淡出而非硬切；关掉「内联填充」总
-            开关并重启输入法后，建议不再出现。
+            **验法**：先不勾「系统框架」装上本版、软
+            重启确认界面正常；再勾上「系统框架」与
+            微信输入法作用域、软重启，打开 QQ 登录页
+            点账号/密码框，候选栏应出现 Monica 建议
+            芯片，横滑建议条两端渐变淡出。
           files: dist/*.apk
