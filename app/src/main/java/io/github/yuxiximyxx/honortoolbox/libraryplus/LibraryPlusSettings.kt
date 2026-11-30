@@ -24,6 +24,7 @@ import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.LocalLpBottomInset
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.MappingScreen
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.RenameScreen
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.SearchCleanScreen
+import io.github.yuxiximyxx.honortoolbox.searchalias.SearchAliasScreen
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.SearchEngineScreen
 import io.github.yuxiximyxx.honortoolbox.libraryplus.ui.SearchScopeScreen
 import kotlinx.coroutines.Dispatchers
@@ -113,6 +114,10 @@ private fun LibraryPlusHost(
                 "search_clean" -> SearchCleanScreen(cfg, update, backRoot)
                 "search_scope" -> SearchScopeScreen(cfg, update, backRoot)
                 "search_engine" -> SearchEngineScreen(cfg, update, backRoot)
+                // 应用别名（SearchAlias 合入，v1.11.7）：数据不走
+                // LpConfig，是工具箱侧别名表自己的镜像偏好 +
+                // Provider 直供，页面内部三页自理（见 searchalias 包）。
+                "search_alias" -> SearchAliasScreen(onBack = backRoot)
                 "search_home" -> HonorSearchHomeScreen(
                     cfg,
                     open = { page = it },

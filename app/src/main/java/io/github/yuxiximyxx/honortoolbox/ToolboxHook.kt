@@ -16,6 +16,7 @@ import io.github.yuxiximyxx.honortoolbox.navwake.NavWakeHook
 import io.github.yuxiximyxx.honortoolbox.nighticon.NightIconHook
 import io.github.yuxiximyxx.honortoolbox.palmpurify.PalmPurifyHook
 import io.github.yuxiximyxx.honortoolbox.quickgesture.QuickGestureHook
+import io.github.yuxiximyxx.honortoolbox.searchalias.SearchAliasHook
 import io.github.yuxiximyxx.honortoolbox.shadeclock.ShadeClockHook
 import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassHook
 
@@ -39,6 +40,10 @@ import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassHook
  * - com.hihonor.android.launcher / com.hihonor.hiboard /
  *   com.hihonor.search：资源库增强（LibraryPlus，v1.3.0 合入；
  *   启动器分支与 ShadeClock 探针、NightIcon 并行安装）。
+ * - com.hihonor.search（同分支追加）：应用别名（SearchAlias，
+ *   v1.11.7 合入；ResultData 构造器 after 注入别名命中的应用，
+ *   配置走 Provider 直供 + 3 秒缓存、无总开关不经
+ *   FeatureGate，见 searchalias/SearchAliasHook）。
  * - com.tencent.qt.qtl：掌盟净化（PalmPurify，v1.6.0 合入；
  *   与资源库同口径不经 FeatureGate——原模块无总开关、各功能
  *   开关即门控，FilePrefs 现读；旧配置 hook 侧导出、设置
@@ -144,6 +149,15 @@ class ToolboxHook : IXposedHookLoadPackage, IXposedHookInitPackageResources {
             "com.hihonor.hiboard",
             "com.hihonor.search" -> {
                 LibraryPlusHook().handleLoadPackage(lpparam)
+                if (lpparam.packageName == "com.hihonor.search") {
+                    // 应用别名（SearchAlias 合入，v1.11.7）：只在
+                    // 荣耀搜索进程装 ResultData 构造器注入 hook，
+                    // 与资源库增强的 SearchHooks 同宿主并行、hook
+                    // 点不重叠；配置经工具箱自己的 Provider 直供，
+                    // 不经 FeatureGate（独立版无总开关，见
+                    // searchalias/SearchAliasHook）。
+                    SearchAliasHook.install(lpparam)
+                }
             }
             "com.hihonor.servicecenter" -> {
                 QuickGestureHook().handleLoadPackage(lpparam)

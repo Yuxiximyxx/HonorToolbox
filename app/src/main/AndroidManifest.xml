@@ -197,13 +197,22 @@
             android:authorities="io.github.yuxiximyxx.honortoolbox.inlinefill"
             android:exported="true" />
 
+        <!-- 应用别名的配置 Provider（v1.11.7，SearchAlias 合
+             入）：hook 进程（荣耀搜索）经 call("get") 现读工具箱
+             镜像偏好里的别名表（带 3 秒缓存），authority 与其余
+             六个错开。 -->
+        <provider
+            android:name=".searchalias.SearchAliasConfigProvider"
+            android:authorities="io.github.yuxiximyxx.honortoolbox.searchalias"
+            android:exported="true" />
+
         <!-- Xposed Module 声明（传统 API） -->
         <meta-data
             android:name="xposedmodule"
             android:value="true" />
         <meta-data
             android:name="xposeddescription"
-            android:value="魔方 MagicCube：MagicOS 功能合集——快服务手势改向、长按导航条唤醒改向、通知中心主题（锁屏主题样式渲染）、桌面图标随日夜切换、资源库增强与荣耀搜索净化、掌盟净化。" />
+            android:value="魔方 MagicCube：MagicOS 功能合集——快服务手势改向、长按导航条唤醒改向、通知中心主题（锁屏主题样式渲染）、桌面图标随日夜切换、资源库增强与荣耀搜索净化、荣耀搜索应用别名、掌盟净化。" />
         <meta-data
             android:name="xposedminversion"
             android:value="82" />

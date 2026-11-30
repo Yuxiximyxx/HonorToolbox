@@ -57,6 +57,11 @@ fun HonorSearchHomeScreen(
                     summary = if (s.externalBrowser) "网页结果在外部浏览器打开" else null,
                     onClick = { open("search_engine") },
                 )
+                SuperArrow(
+                    title = "应用别名",
+                    summary = "给应用起个别名，搜别名（拼音/首字母）也能搜到",
+                    onClick = { open("search_alias") },
+                )
             }
         }
         item { Footnote("修改会自动保存并通知荣耀搜索；大部分设置需重新打开搜索后生效，若未生效请重启作用域。") }

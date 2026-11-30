@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- v1.11.7 新图标（用户选定 A 款液态玻璃方块）：满幅位图作
+     foreground，背景色取图四角的深蓝 #141D35，启动器视差
+     位移时露出的边缘与图面底色一致、不露馅。位图本身带
+     完整底色，掩码裁切后方块居中构图不变。 -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/ic_launcher_background" />
-    <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+    <foreground android:drawable="@drawable/ic_launcher_art" />
 </adaptive-icon>

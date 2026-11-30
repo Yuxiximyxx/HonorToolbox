@@ -1615,7 +1615,7 @@ private val SCOPE_GROUPS: List<ScopeGroup> = listOf(
         listOf(
             ScopeHost("com.hihonor.android.launcher", "日夜图标 / 资源库增强"),
             ScopeHost("com.hihonor.hiboard", "资源库增强"),
-            ScopeHost("com.hihonor.search", "资源库增强"),
+            ScopeHost("com.hihonor.search", "资源库增强 / 应用别名"),
         ),
     ),
     ScopeGroup(
@@ -2022,7 +2022,7 @@ private fun SystemScreen(
                     )
                     SuperArrow(
                         title = "荣耀搜索",
-                        summary = "净化、搜索范围与搜索引擎",
+                        summary = "净化、搜索范围、搜索引擎与应用别名",
                         onClick = onOpenHonorSearch,
                     )
                 }

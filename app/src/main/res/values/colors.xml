@@ -1,6 +1,6 @@
 <resources>
     <!-- 哑光中性黑（与用户既有夜间图标定版一致） -->
-    <color name="ic_launcher_background">#171717</color>
+    <color name="ic_launcher_background">#141D35</color>
     <!-- 长按导航条选择框配色：日间浅色；夜间深色在 values-night/colors.xml
          （原 NavWake 只有一套写死的深色、不跟系统日夜，v1.0.1 起按系统切换） -->
     <color name="nw_bg">#F5F5F7</color>

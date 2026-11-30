@@ -13,7 +13,9 @@
         <item>com.hihonor.brain</item>
         <item>com.hihonor.servicecenter</item>
         <item>com.hihonor.android.launcher</item>
-        <!-- 资源库增强（LibraryPlus 合入，v1.3.0）：资源库与荣耀搜索 -->
+        <!-- 资源库增强（LibraryPlus 合入，v1.3.0）：资源库与荣耀搜索；
+             应用别名（SearchAlias 合入，v1.11.7）与资源库增强共用
+             com.hihonor.search 这一个宿主，不新增作用域项 -->
         <item>com.hihonor.hiboard</item>
         <item>com.hihonor.search</item>
         <!-- 自身包名：缺了它 LSPosed 不把模块注入工具箱自己的
