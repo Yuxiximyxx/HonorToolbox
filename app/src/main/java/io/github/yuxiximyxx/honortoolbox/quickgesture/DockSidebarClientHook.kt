@@ -1,6 +1,7 @@
 package io.github.yuxiximyxx.honortoolbox.quickgesture
 
 import android.app.Application
+import android.app.Instrumentation
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -69,6 +70,14 @@ import java.io.File
  * （通知中心主题等在用），本接法不新增任何作用域。
  * hndockbar 进程内的 [DockSidebarHook] 保留不动（抓
  * DockBinder 的诊断行仍有价值），只是不再有广播发它。
+ *
+ * v1.11.15 注册时机修正：v1.11.14 把接收器注册挂在
+ * Application.onCreate 上，真机日志里 registered 与
+ * FAILED 双双缺席——该回调在 SystemUI 里根本没被触
+ * 发，接收器从未注册。改挂 Instrumentation
+ * .callApplicationOnCreate（本仓已验通的注册挂法），
+ * 并加 NavDockBarController 构造器补注册作保险，两
+ * 条路幂等、谁先到谁注册。
  */
 object DockSidebarClientHook {
 
@@ -335,6 +344,33 @@ object DockSidebarClientHook {
         }
     }
 
+    /**
+     * 注册广播接收器（幂等：两条注册路径谁先到都只注册
+     * 一次）。注册用的 Context 同时存作 appContext 供自
+     * 绑通道使用。
+     */
+    private fun registerReceiver(context: Context, via: String) {
+        if (receiverRegistered) return
+        synchronized(this) {
+            if (receiverRegistered) return
+            try {
+                appContext = context.applicationContext ?: context
+                val filter = IntentFilter(QuickGestureHook.SIDEBAR_ACTION)
+                context.registerReceiver(
+                    receiver, filter, null, null,
+                    Context.RECEIVER_EXPORTED,
+                )
+                receiverRegistered = true
+                slog("systemui client: receiver registered (via=$via)")
+            } catch (t: Throwable) {
+                slog(
+                    "systemui client: receiver register FAILED (via=$via): " +
+                        "${t.javaClass.name}: ${t.message}"
+                )
+            }
+        }
+    }
+
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             // 第一行留痕：投递到没到与逻辑走没走分开看。
@@ -363,26 +399,27 @@ object DockSidebarClientHook {
         hostClassLoader = lpparam.classLoader
         // 定音行：模块被加载进 SystemUI 主进程时必出现。
         slog("client hook installed in $SYSTEMUI_PACKAGE")
+        // 注册路径一（主）：Instrumentation.callApplicationOnCreate。
+        // v1.11.14 挂的 Application.onCreate 在 SystemUI 里从未
+        // 触发（真机日志 registered/FAILED 双双缺席、接收器从未
+        // 注册），改挂仓内验通的这条（LibraryPlus 在桌面/搜索
+        // 都靠它稳定注册）。
         try {
             XposedHelpers.findAndHookMethod(
-                Application::class.java, "onCreate",
+                Instrumentation::class.java, "callApplicationOnCreate",
+                Application::class.java,
                 object : XC_MethodHook() {
                     override fun afterHookedMethod(param: MethodHookParam) {
                         try {
                             if (receiverRegistered) return
-                            val app = param.thisObject as? Application ?: return
-                            appContext = app.applicationContext ?: app
-                            val filter = IntentFilter(QuickGestureHook.SIDEBAR_ACTION)
-                            app.registerReceiver(
-                                receiver, filter, null, null,
-                                Context.RECEIVER_EXPORTED,
-                            )
-                            receiverRegistered = true
-                            slog("systemui client: receiver registered")
+                            val app = param.args.getOrNull(0) as? Application
+                                ?: return
+                            registerReceiver(app, "instrumentation")
                         } catch (t: Throwable) {
                             slog(
-                                "systemui client: receiver register FAILED: " +
-                                    "${t.javaClass.name}: ${t.message}"
+                                "systemui client: callApplicationOnCreate " +
+                                    "callback FAILED: ${t.javaClass.name}: " +
+                                    "${t.message}"
                             )
                         }
                     }
@@ -390,7 +427,58 @@ object DockSidebarClientHook {
             )
         } catch (t: Throwable) {
             slog(
-                "systemui client: Application.onCreate hook FAILED: " +
+                "systemui client: Instrumentation hook FAILED: " +
+                    "${t.javaClass.name}: ${t.message}"
+            )
+        }
+        // 注册路径二（保险）：NavDockBarController 构造时若还没
+        // 注册，用当时能拿到的 Context 补注册一次。构造器签名
+        // 经 jadx 核实为无参（GestureNavManager 处 new 后由构
+        // 造体/管理器赋 mContext），故 hookAllConstructors 全
+        // 覆盖，Context 依次从构造入参、实例 mContext 字段、
+        // mGestureNavManager 的 mContext 里找。
+        try {
+            val controllerCls =
+                XposedHelpers.findClass(NAV_DOCK_CONTROLLER, lpparam.classLoader)
+            XposedBridge.hookAllConstructors(
+                controllerCls,
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        try {
+                            if (receiverRegistered) return
+                            val ctx = param.args
+                                .firstOrNull { it is Context } as? Context
+                                ?: XposedHelpers.getObjectField(
+                                    param.thisObject, "mContext"
+                                ) as? Context
+                                ?: (XposedHelpers.getObjectField(
+                                    param.thisObject, "mGestureNavManager"
+                                )?.let {
+                                    XposedHelpers.getObjectField(
+                                        it, "mContext"
+                                    )
+                                } as? Context)
+                            if (ctx != null) {
+                                registerReceiver(ctx, "controller-ctor")
+                            } else {
+                                slog(
+                                    "systemui client: controller ctor: " +
+                                        "no context available yet"
+                                )
+                            }
+                        } catch (t: Throwable) {
+                            slog(
+                                "systemui client: controller ctor " +
+                                    "callback FAILED: ${t.javaClass.name}: " +
+                                    "${t.message}"
+                            )
+                        }
+                    }
+                },
+            )
+        } catch (t: Throwable) {
+            slog(
+                "systemui client: controller ctor hook FAILED: " +
                     "${t.javaClass.name}: ${t.message}"
             )
         }

@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.14-release.apk
+          cp "$SRC" dist/MagicCube-1.11.15-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.14-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.15-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,14 +66,14 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.14
-          name: 魔方 MagicCube 1.11.14
+          tag_name: v1.11.15
+          name: 魔方 MagicCube 1.11.15
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.14
+            ## 魔方 MagicCube 1.11.15
 
             ### 本版变化
 
-            **AI 侧边栏改走 SystemUI 原生通道呼出**：前几版把呼出广播直接发给智慧多窗，但它的进程常年冻结、甚至在手势触发时还没启动，靠运行时接收器的广播必然落空（三轮真机零投递）。本版改道：广播定向发给 SystemUI，由 SystemUI 里复用宿主自家侧边栏客户端的现成代理直接呼出，代理不可用时再按宿主原样自绑一份补呼。SystemUI 本来就在作用域内，不用新增勾选；「智慧多窗」作用域保留即可。验法：把任一侧设为 AI 侧边栏，斜滑一次看侧边栏是否从对应侧呼出。
+            **修 AI 侧边栏 SystemUI 通道的接收器注册时机**：1.11.14 里 SystemUI 内的接收器注册挂在 Application.onCreate 上，真机日志证明那个回调在 SystemUI 里根本没被触发，接收器从未注册、呼出广播无人接。本版改挂本模块已验通的 Instrumentation.callApplicationOnCreate，并加一道保险：侧边栏控制器构造时若还没注册就当场补注册，两条路谁先到都只注册一次。通道其余部分（复用宿主代理/自绑兜底呼出）与 1.11.14 一致。装后强停一次 SystemUI 或软重启。验法：把任一侧设为 AI 侧边栏，斜滑一次看侧边栏是否从对应侧呼出。
 
           files: dist/*.apk
