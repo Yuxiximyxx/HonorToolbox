@@ -60,6 +60,13 @@ import java.io.File
  * 广播只带侧别字符串，任何应用都能伪造发送——最坏效
  * 果是侧边栏被呼出一次，无敏感面，可接受。
  * 全部异常吞掉，只写 [DockSidebar] / [QuickGesture] diag。
+ *
+ * v1.11.14 起广播改道：快服务决策点改把 SHOW_SIDEBAR
+ * 发往 SystemUI 的 DockSidebarClientHook（接法 C，借
+ * 宿主自家 AIDL 代理呼出），本类的接收器不再有发送方、
+ * 事实休眠；保留安装是因为 DockBinder captured 等定音
+ * 行仍是判断智慧多窗进程状态的诊断信号，且哪天要恢复
+ * 进程内接法时发送端改回定向包即可。
  */
 object DockSidebarHook {
 

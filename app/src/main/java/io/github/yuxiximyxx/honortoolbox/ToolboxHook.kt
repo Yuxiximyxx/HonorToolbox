@@ -15,6 +15,7 @@ import io.github.yuxiximyxx.honortoolbox.magicxm4.hook.MagicXm4Hook
 import io.github.yuxiximyxx.honortoolbox.navwake.NavWakeHook
 import io.github.yuxiximyxx.honortoolbox.nighticon.NightIconHook
 import io.github.yuxiximyxx.honortoolbox.palmpurify.PalmPurifyHook
+import io.github.yuxiximyxx.honortoolbox.quickgesture.DockSidebarClientHook
 import io.github.yuxiximyxx.honortoolbox.quickgesture.DockSidebarHook
 import io.github.yuxiximyxx.honortoolbox.quickgesture.QuickGestureHook
 import io.github.yuxiximyxx.honortoolbox.quickgesture.QuickGestureSideHook
@@ -45,6 +46,10 @@ import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassHook
  * - com.hihonor.hndockbar（v1.11.10 新增）：AI 侧边栏
  *   调出（DockSidebarHook，进程内抓 DockBinder + 注册
  *   模块广播接收器，等快服务决策点的广播，无自有开关）；
+ * - com.android.systemui（同分支追加，v1.11.14）：AI 侧
+ *   边栏客户端接法 C（DockSidebarClientHook）——广播判
+ *   死后改借 SystemUI 自家 NavDockBarController 的 AIDL
+ *   代理呼出，DockSidebarHook 降为诊断保留；
  * - com.hihonor.android.launcher / com.hihonor.hiboard /
  *   com.hihonor.search：资源库增强（LibraryPlus，v1.3.0 合入；
  *   启动器分支与 ShadeClock 探针、NightIcon 并行安装）。
@@ -124,6 +129,11 @@ class ToolboxHook : IXposedHookLoadPackage, IXposedHookInitPackageResources {
                 // 无条件安装全部 hook、idle until cfg loads，与
                 // 本分支既有 hook 并存不冲突，口径见文件头
                 LockPanelHook().handleLoadPackage(lpparam)
+                // AI 侧边栏客户端（接法 C，v1.11.14）：在本进程
+                // 注册模块广播接收器，收到快服务决策点的广播后
+                // 借宿主自家 sDockService 代理呼出侧边栏，无自
+                // 有开关，见 DockSidebarClientHook
+                DockSidebarClientHook.install(lpparam)
             }
             "com.android.bluetooth",
             "com.hihonor.audioaccessorymanager",
