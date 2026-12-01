@@ -51,7 +51,6 @@ internal object SearchHooks {
         hookScopeMmkv()
         hookScopeList(resolveScopeMethod(lpparam))
         hookTabs()
-        hookTabDataFilter()
         hookEngine()
         hookExternalBrowser()
         HookConfig.addListener { hiddenIds = null }
@@ -485,14 +484,9 @@ internal object SearchHooks {
     /**
      * 结果页 = 标签栏（ResultModel$Tab，TabStrategy 渲染）+ 内容 ViewPager2（ResultModel$TabContent，TabContentStrategy 渲染）。
      * 两者构造参数都是 (Query, TabModel 选中项, List<TabModel> 全部标签, padding[, boolean])。
-     * - 只看本机（onlyLocal）：两个列表都只留 id=0（本机），选中项改成本机 → 内容页只有
-     *   本机一页；标签行主路由数据侧剔除（hookTabDataFilter），TabStrategy
-     *   行内层 GONE 隐藏只是保底（见该处注释的版本沿革）。
-     *   历史教训：v1.11.7 的旧实现用折叠引擎隐藏标签行（GONE + 高度/边距置零 +
-     *   collapsed 注册表 + 进程级 setVisibility 钉死），与新版宿主本机页的嵌套
-     *   滚动 + 异步楼层加载冲突，结果页半渲染且滑不动；v1.11.11 改对行根单独
-     *   置零同样复现断裂——该行布局任何形式都动不得。v1.11.9 曾改成只切选中、
-     *   保留标签，但小乐明确只要无标签的本机结果，v1.11.10 起恢复裁剪。
+     * - 默认本机（onlyLocal）：标签与两个列表原样保留，只把选中项改成本机 → 默认显示本机页，
+     *   其余标签可手动切换。（旧实现把列表裁到只剩本机并折叠整行标签栏，与新版宿主本机页的
+     *   嵌套滚动 + 异步楼层加载冲突，结果页半渲染且滑不动，v1.11.9 起改为只切选中。）
      * - 否则按 hideTabs 去掉指定标签（实验性）。
      * TabModel：第一个 long 字段 = id（0 本机、1 综合、2 YOYO/AI、6 AI 搜索、3 网页、4 应用、5 游戏、100 小红书）；
      * 静态 copy(TabModel, selected:Z, index:I, padding, mask:I)，mask 中 bit4=保留原 selected、bit8=保留原 index。
@@ -518,34 +512,45 @@ internal object SearchHooks {
 
         fun idOf(t: Any?): Long? = if (t != null && modelCls.isInstance(t)) idField.getLong(t) else null
 
-        /** 过滤 args[2]，必要时替换 args[1]（选中项） */
+        /** 必要时替换 args[1]（选中项）；onlyLocal 只切选中，args[2] 列表原样保留 */
         fun filter(p: de.robv.android.xposed.XC_MethodHook.MethodHookParam) {
             val s = sc
             val tabs = p.args[2] as? List<*> ?: return
             val selectedId = idOf(p.args[1])
-            val kept: List<Any?>
-            val newSelectedId: Long?
             if (s.onlyLocal) {
-                if (tabs.none { idOf(it) == TAB_LOCAL }) return // 没有本机标签（不应发生），保持原样
-                kept = tabs.filter { idOf(it) == TAB_LOCAL }
-                newSelectedId = TAB_LOCAL
-            } else {
-                val hide = s.hideTabs
-                if (hide.isEmpty()) return
-                kept = tabs.filter { t ->
-                    val id = idOf(t) ?: return@filter true
-                    id == selectedId || !(id in hide || (id == 6L && 2L in hide))
+                // 只把默认选中切到本机：全列表按原顺序重建 selected/index（index 不变），
+                // args[1] 换成本机的 selected 副本；标签栏与全部内容页保留。
+                if (selectedId == TAB_LOCAL) return
+                val localIdx = tabs.indexOfFirst { idOf(it) == TAB_LOCAL }
+                if (localIdx < 0) return // 没有本机标签（不应发生），保持原样
+                Lg.i("onlyLocal: default selection -> local tab")
+                if (copy == null) {
+                    p.args[1] = tabs[localIdx] // 无 copy 时只能换选中项本体
+                    return
                 }
-                newSelectedId = selectedId
+                val rebuilt = tabs.mapIndexed { idx, t ->
+                    val id = idOf(t) ?: return@mapIndexed t
+                    // 不保留 selected(4) 与 index(8)，由我们重新给出
+                    copy.invoke(null, t, id == TAB_LOCAL, idx, null, 0xFF xor 8 xor 4)
+                }
+                p.args[2] = ArrayList(rebuilt)
+                p.args[1] = rebuilt[localIdx]
+                return
             }
-            if (kept.size == tabs.size && newSelectedId == selectedId) return
+            val hide = s.hideTabs
+            if (hide.isEmpty()) return
+            val kept = tabs.filter { t ->
+                val id = idOf(t) ?: return@filter true
+                id == selectedId || !(id in hide || (id == 6L && 2L in hide))
+            }
+            if (kept.size == tabs.size) return
             val rebuilt = if (copy != null) kept.mapIndexed { idx, t ->
                 val id = idOf(t) ?: return@mapIndexed t
                 // 不保留 selected(4) 与 index(8)，由我们重新给出
-                copy.invoke(null, t, id == newSelectedId, idx, null, 0xFF xor 8 xor 4)
+                copy.invoke(null, t, id == selectedId, idx, null, 0xFF xor 8 xor 4)
             } else kept
             p.args[2] = ArrayList(rebuilt)
-            rebuilt.firstOrNull { idOf(it) == newSelectedId }?.let { p.args[1] = it }
+            rebuilt.firstOrNull { idOf(it) == selectedId }?.let { p.args[1] = it }
         }
 
         for (name in listOf("ResultModel\$Tab", "ResultModel\$TabContent")) {
@@ -560,132 +565,11 @@ internal object SearchHooks {
             }
         }
 
-        // 只看本机时让标签行不出现，两层做法（v1.11.12）：
-        // 主路是数据侧过滤（见 hookTabDataFilter）：数据进适配器前
-        // 剔除 Tab 数据项，标签行根本不生成。本处是保底，沿用
-        // v1.11.10 的轻量隐藏：TabStrategy 的 create/bind 后只把
-        // holder.itemView 置 GONE（关时恢复 VISIBLE），每次 bind
-        // 都设；数据过滤没装上时页面形态与 v1.11.10 一致（能用，
-        // 顶部留一条空白带）。日志用 Lg.i（Lg.d 只进 logcat、
-        // LSPosed 导出不可见，v1.11.10 时曾因此误判钩子没执行）。
-        // 禁区沿革：v1.11.7 的折叠引擎（高度/边距置零 + collapsed
-        // 注册表 + 进程级 setVisibility 钉死）让结果页半渲染滑
-        // 不动；v1.11.11 改对行根单独下手（GONE + lp 置零，不用
-        // 注册表/进程级 hook），2026-12-01 03:03 真机仍复现同款
-        // 断裂（日志 tab row collapsed (light) 命中行根后页面
-        // 随即半截）。定案：这一行的布局任何形式都动不得，此后
-        // 只许数据侧与行内层 visibility 两条路；hookViewEngine
-        // 本体保留给 hideCards/hideHome 共用，onlyLocal 路径
-        // 不调用它。
-        safe("TabStrategy(hideTabRowLight)") {
-            val vh = XposedHelpers.findClass(VIEW_HOLDER, cl)
-            val cls = XposedHelpers.findClass("$S.feature.resultpage.presentation.adapter.strategy.TabStrategy", cl)
-            var n = 0
-            for (m in cls.declaredMethods) {
-                if (Modifier.isStatic(m.modifiers) || Modifier.isAbstract(m.modifiers)) continue
-                val pt = m.parameterTypes
-                val isCreate = pt.size == 2 && pt[0] == ViewGroup::class.java && pt[1] == Int::class.javaPrimitiveType && vh.isAssignableFrom(m.returnType)
-                val isBind = pt.isNotEmpty() && vh.isAssignableFrom(pt[0])
-                if (!isCreate && !isBind) continue
-                XposedBridge.hookMethod(m, after("tabRow") { p ->
-                    val holder = if (isCreate) p.result else p.args[0]
-                    val item = holder?.let { XposedHelpers.getObjectField(it, "itemView") } as? View ?: return@after
-                    if (sc.onlyLocal) {
-                        if (item.visibility != View.GONE) {
-                            item.visibility = View.GONE
-                            Lg.i("tab row hidden (light)")
-                        }
-                    } else if (item.visibility == View.GONE) {
-                        item.visibility = View.VISIBLE
-                    }
-                })
-                n++
-            }
-            require(n > 0) { "no create/bind method" }
-        }
+        // v1.11.9：旧版在 onlyLocal 时经 TabStrategy 折叠整行标签栏的 hook 已整段
+        // 摘除——新实现只切默认选中、不再折叠标签行。进程级 View.setVisibility /
+        // setLayoutParams 折叠引擎（hookViewEngine）保留不动：卡片策略
+        // （hideCards）与首页楼层隐藏（hideHome）仍在共用 collapse/expand。
     }
-
-    // ================================================================== 结果页数据过滤
-
-    /** 已挂上 submitList 过滤的 Method（声明类被多个适配器共用时只挂一次）。 */
-    private val hookedSubmitLists = HashSet<Method>()
-
-    /**
-     * 数据侧剔除标签行（v1.11.12 主路）：结果页外层 RecyclerView 的
-     * 数据恒为一对 [ResultModel$Tab, ResultModel$TabContent]（jt5
-     * 组装成 ResultPageModel，NewResultFragment 收集后 submitList
-     * 进多类型适配器 x5b）。onlyLocal 开时在 submitList 入口剔掉
-     * Tab 数据项，标签行根本不生成——无视图操作、无空白带。
-     * 不剔 strategy 的原因：多类型分发器 rf9 按数据类匹配
-     * strategy，匹配不到返回 -1，bind/create 时 list.get(-1)
-     * 直接崩；数据与 strategy 必须成对去留，剔数据项后
-     * TabStrategy 没有数据可渲染、留着无害。
-     * 锚点发现：适配器类名全混淆（x5b/sf9/fd8/f0），不用名字
-     * 找——hook 名字保留的 RecyclerView.setAdapter，拿到适配器
-     * 实例后沿继承链找 submitList(List[, Runnable]) 挂一次；
-     * 过滤靠内容签名（列表同时含 Tab 与 TabContent 两类数据项
-     * 才动手），进程内其他 ListAdapter（卡片列表、标签内层
-     * TabModel 列表等）不匹配、原样放行。关开关后下一次
-     * submitList 自动把 Tab 项带回（差分更新恢复整行）。
-     */
-    private fun hookTabDataFilter() {
-        val tabCls: Class<*>
-        val tabContentCls: Class<*>
-        try {
-            tabCls = XposedHelpers.findClass("$S.feature.resultpage.domain.model.ResultModel\$Tab", cl)
-            tabContentCls = XposedHelpers.findClass("$S.feature.resultpage.domain.model.ResultModel\$TabContent", cl)
-        } catch (t: Throwable) {
-            synchronized(HookReport) { HookReport.failed += "TabDataFilter(models)" }
-            Lg.e("TabDataFilter: model classes not found", t)
-            return
-        }
-        safe("TabDataFilter(setAdapter)") {
-            val rvCls = XposedHelpers.findClass("androidx.recyclerview.widget.RecyclerView", cl)
-            val adapterCls = XposedHelpers.findClass("androidx.recyclerview.widget.RecyclerView\$Adapter", cl)
-            XposedHelpers.findAndHookMethod(
-                rvCls, "setAdapter", adapterCls,
-                after("rvSetAdapter") { p ->
-                    val adapter = p.args[0] ?: return@after
-                    hookSubmitListOnce(adapter.javaClass, tabCls, tabContentCls)
-                },
-            )
-        }
-    }
-
-    /** 沿适配器继承链找 submitList 并挂过滤（同一 Method 只挂一次）。 */
-    private fun hookSubmitListOnce(adapterClass: Class<*>, tabCls: Class<*>, tabContentCls: Class<*>) {
-        var c: Class<*>? = adapterClass
-        while (c != null && c != Any::class.java) {
-            for (m in c.declaredMethods) {
-                if (m.name != "submitList") continue
-                val pt = m.parameterTypes
-                if (pt.isEmpty() || !List::class.java.isAssignableFrom(pt[0])) continue
-                if (pt.size != 1 && !(pt.size == 2 && pt[1] == Runnable::class.java)) continue
-                if (!synchronized(hookedSubmitLists) { hookedSubmitLists.add(m) }) continue
-                try {
-                    XposedBridge.hookMethod(m, before("tabDataFilter") { p ->
-                        if (!sc.onlyLocal) return@before
-                        val list = p.args[0] as? List<*> ?: return@before
-                        var hasTab = false
-                        var hasContent = false
-                        for (item in list) {
-                            if (tabCls.isInstance(item)) hasTab = true
-                            else if (tabContentCls.isInstance(item)) hasContent = true
-                            if (hasTab && hasContent) break
-                        }
-                        if (!hasTab || !hasContent) return@before
-                        p.args[0] = list.filterNot { tabCls.isInstance(it) }
-                        Lg.i("onlyLocal: tab item dropped from result data (was ${list.size} items)")
-                    })
-                    Lg.i("TabDataFilter: submitList hooked (${m.declaringClass.name})")
-                } catch (t: Throwable) {
-                    Lg.e("TabDataFilter: hook submitList failed", t)
-                }
-            }
-            c = c.superclass
-        }
-    }
-
 
     // ================================================================== 搜索引擎
     private val inEngineJson = ThreadLocal<Int>()
