@@ -87,6 +87,8 @@ object DockSidebarClientHook {
     private const val DOCK_INTERFACE = "com.hihonor.hndockbar.IDockAidlInterface"
     private const val DOCK_PROXY =
         "com.hihonor.hndockbar.IDockAidlInterface\$Stub\$Proxy"
+    private const val DOCK_STUB =
+        "com.hihonor.hndockbar.IDockAidlInterface\$Stub"
     private const val DOCK_SERVICE_ACTION =
         "com.hihonor.hndockbar.IDockAidlInterface"
     private const val DOCK_PACKAGE = "com.hihonor.hndockbar"
@@ -199,14 +201,52 @@ object DockSidebarClientHook {
         return null
     }
 
-    /** 宿主 onServiceConnected 的同款转代理：本地接口优先，否则 new Proxy 置 mRemote。 */
+    /**
+     * 转代理（v1.11.16 修正）：本地接口优先；否则走标准 AIDL
+     * 路径 Stub.asInterface(binder)；最后兜底带 IBinder 的
+     * Proxy 构造器（mRemote 由构造器自填）。旧写法无参构造
+     * Proxy 真机抛 NoSuchMethodError——AIDL Proxy 只有带
+     * IBinder 的构造器。
+     */
     private fun asInterface(binder: IBinder, cl: ClassLoader): Any? {
         val local = binder.queryLocalInterface(DOCK_INTERFACE)
-        if (local != null) return local
+        if (local != null) {
+            slog("systemui client: asInterface via queryLocalInterface")
+            return local
+        }
+        try {
+            val stubCls = XposedHelpers.findClass(DOCK_STUB, cl)
+            val viaStub = XposedHelpers.callStaticMethod(stubCls, "asInterface", binder)
+            if (viaStub != null) {
+                slog("systemui client: asInterface via Stub.asInterface")
+                return viaStub
+            }
+        } catch (t: Throwable) {
+            slog(
+                "systemui client: asInterface via Stub.asInterface FAILED: " +
+                    "${t.javaClass.name}: ${t.message}"
+            )
+        }
         val proxyCls = XposedHelpers.findClass(DOCK_PROXY, cl)
-        val proxy = XposedHelpers.newInstance(proxyCls)
-        XposedHelpers.setObjectField(proxy, "mRemote", binder)
+        val proxy = XposedHelpers.newInstance(proxyCls, binder)
+        slog("systemui client: asInterface via Proxy(IBinder) ctor")
         return proxy
+    }
+
+    /**
+     * 失败自愈：onServiceConnected 抛错时绑定在框架层已建
+     * 立，后续 bindService 不会再回调、状态楔死（v1.11.15
+     * 真机后续日志全是 bind already in flight）。主动解绑
+     * 一次，让下一次手势能重走完整绑定流程；解绑本身的异
+     * 常（未注册等）吞掉。
+     */
+    private fun unbindOwnConnection(reason: String) {
+        try {
+            appContext?.unbindService(ownConnection)
+            slog("systemui client: unbound wedged binding ($reason)")
+        } catch (t: Throwable) {
+            // ignore
+        }
     }
 
     private val ownConnection = object : ServiceConnection {
@@ -217,11 +257,17 @@ object DockSidebarClientHook {
                     ownBindingInFlight = false
                     return
                 }
-                val cl = hostClassLoader ?: return
+                val cl = hostClassLoader
+                if (cl == null) {
+                    ownBindingInFlight = false
+                    unbindOwnConnection("no classloader")
+                    return
+                }
                 val proxy = asInterface(binder, cl)
                 if (proxy == null) {
                     ownBindingInFlight = false
                     slog("systemui client: own binding asInterface returned null")
+                    unbindOwnConnection("asInterface null")
                     return
                 }
                 ownProxy = proxy
@@ -247,6 +293,7 @@ object DockSidebarClientHook {
                     "systemui client: own onServiceConnected FAILED: " +
                         "${t.javaClass.name}: ${t.message}"
                 )
+                unbindOwnConnection("onServiceConnected failed")
             }
         }
 

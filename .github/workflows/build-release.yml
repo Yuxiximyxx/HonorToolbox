@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.15-release.apk
+          cp "$SRC" dist/MagicCube-1.11.16-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.15-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.16-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,16 +66,14 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.15
-          name: 魔方 MagicCube 1.11.15
+          tag_name: v1.11.16
+          name: 魔方 MagicCube 1.11.16
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.15
+            ## 魔方 MagicCube 1.11.16
 
             ### 本版变化
 
-            **修 AI 侧边栏 SystemUI 通道的接收器注册时机**：1.11.14 里 SystemUI 内的接收器注册挂在 Application.onCreate 上，真机日志证明那个回调在 SystemUI 里根本没被触发，接收器从未注册、呼出广播无人接。本版改挂本模块已验通的 Instrumentation.callApplicationOnCreate，并加一道保险：侧边栏控制器构造时若还没注册就当场补注册，两条路谁先到都只注册一次。通道其余部分（复用宿主代理/自绑兜底呼出）与 1.11.14 一致。装后强停一次 SystemUI 或软重启。验法：把任一侧设为 AI 侧边栏，斜滑一次看侧边栏是否从对应侧呼出。
-
-            **荣耀搜索「只看本机结果」回退**：无标签的三种做法（裁剪/数据剔除/隐藏）在真机上都出现过结果页半截、无法滑动，本版按拍板回退到 1.11.9 的稳定形态——顶部标签保留、打开搜索默认停在本机结果，可手动切到综合、网页等。开关名称与配置不变。
+            **修 AI 侧边栏自绑通道的最后一步**：1.11.15 真机日志显示链路已全通——接收器注册成功、呼出广播收到、自绑智慧多窗服务成功、连接回调也到了——只差把 binder 转成可呼叫的代理时死掉：旧写法无参构造 AIDL 代理类，而该类只有带 binder 的构造器，当场抛错；且失败后绑定在系统层已建立，后续手势再也走不到连接回调。本版改走标准 AIDL 转代理路径（本地接口 → Stub.asInterface → 带 binder 构造器三级兜底），并在失败时主动解开楔死的绑定，下一次手势可重走完整流程。装后强停一次 SystemUI 或软重启。验法：把任一侧设为 AI 侧边栏，斜滑一次看侧边栏是否从对应侧呼出。
 
           files: dist/*.apk
