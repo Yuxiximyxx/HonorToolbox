@@ -687,8 +687,19 @@ class QuickGestureHook : IXposedHookLoadPackage {
             val broadcast = Intent(SIDEBAR_ACTION).apply {
                 setPackage(SIDEBAR_PACKAGE)
                 putExtra(SIDEBAR_EXTRA_SIDE, effectiveSide)
+                // 投递对齐已验通的 GESTURE_SIDE 链并补 stopped 包
+                // 投递（v1.11.13）：智慧多窗被子页重启按钮 am
+                // force-stop 后包进入 stopped 态，其进程靠系统绑
+                // 定/服务拉起复活、不经用户显式启动，stopped 标
+                // 记不清——AMS 对 stopped 包的定向广播默认跳过
+                // 投递（进程活着、接收器注册成功也收不到，
+                // 2026-12-01 10:51 日志实证四发四空）。带上
+                // FLAG_INCLUDE_STOPPED_PACKAGES 放行这一路。
+                addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
             }
-            activity.sendBroadcast(broadcast)
+            // 发送 Context 对齐 GESTURE_SIDE 链：用宿主
+            // Application Context 发，不用正在 finish 的 Activity。
+            activity.applicationContext.sendBroadcast(broadcast)
             buzzOnRedirect(activity, source)
             diag(
                 "$source REDIRECT ok: -> AI sidebar " +

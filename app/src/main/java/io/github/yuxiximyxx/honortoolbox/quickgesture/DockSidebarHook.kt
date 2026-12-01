@@ -135,6 +135,14 @@ object DockSidebarHook {
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            // 第一行就留痕（v1.11.13）：「投递到没到」与「逻辑
+            // 走没走」从此可分辨——此前 onReceive 前段无日志，
+            // 2026-12-01 10:51 四发四空时无法区分没投递还是
+            // 进了 onReceive 没走通。
+            slog(
+                "broadcast received side=" +
+                    intent?.getStringExtra(QuickGestureHook.SIDEBAR_EXTRA_SIDE)
+            )
             try {
                 val side = intent?.getStringExtra(QuickGestureHook.SIDEBAR_EXTRA_SIDE)
                 val code = if (side == GestureConfig.SIDE_RIGHT) 2 else 1
