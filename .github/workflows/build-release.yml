@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.13-release.apk
+          cp "$SRC" dist/MagicCube-1.11.14-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.13-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.14-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,14 +66,14 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.13
-          name: 魔方 MagicCube 1.11.13
+          tag_name: v1.11.14
+          name: 魔方 MagicCube 1.11.14
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.13
+            ## 魔方 MagicCube 1.11.14
 
             ### 本版变化
 
-            **AI 侧边栏广播投递修复**：上一版日志显示侧边栏呼出广播四发四空——智慧多窗被重启按钮停过后处于 stopped 状态，系统默认跳过对这类包的定向广播投递，广播根本送不到。本版发送端改用宿主 Application 发送，并补上 INCLUDE_STOPPED_PACKAGES 标记让广播能送达；接收端入口加了定音日志，投递没投递、呼没呼出从此一看便知。验法：任一侧设为 AI 侧边栏，斜滑一次看侧边栏是否从对应侧呼出（仍需在 LSPosed 里勾着「智慧多窗」作用域）。
+            **AI 侧边栏改走 SystemUI 原生通道呼出**：前几版把呼出广播直接发给智慧多窗，但它的进程常年冻结、甚至在手势触发时还没启动，靠运行时接收器的广播必然落空（三轮真机零投递）。本版改道：广播定向发给 SystemUI，由 SystemUI 里复用宿主自家侧边栏客户端的现成代理直接呼出，代理不可用时再按宿主原样自绑一份补呼。SystemUI 本来就在作用域内，不用新增勾选；「智慧多窗」作用域保留即可。验法：把任一侧设为 AI 侧边栏，斜滑一次看侧边栏是否从对应侧呼出。
 
           files: dist/*.apk
