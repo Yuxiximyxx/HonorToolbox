@@ -231,6 +231,8 @@ data class LpConfig(
     val mapping: Map<String, Int> = emptyMap(),
     val rightEntry: Boolean = false,
     val slideFromRight: Boolean = false,
+    /** 资源库顶部（内容在顶时）下滑：左半开通知中心、右半开控制中心，替代下滑回桌面 */
+    val topPullPanel: Boolean = true,
     /** 开启右侧入口后，上滑（原资源库位置）改为打开荣耀搜索 */
     val swipeUpSearch: Boolean = false,
     /** 重启作用域时优先使用 root（am force-stop） */
@@ -315,6 +317,7 @@ data class LpConfig(
         put("mapping", JSONObject().apply { mapping.forEach { (k, v) -> put(k, v) } })
         put("rightEntry", rightEntry)
         put("slideFromRight", slideFromRight)
+        put("topPullPanel", topPullPanel)
         put("swipeUpSearch", swipeUpSearch)
         put("useRoot", useRoot)
         put("search", search.toJson())
@@ -375,6 +378,7 @@ data class LpConfig(
                     mapping = mapping,
                     rightEntry = o.optBoolean("rightEntry", false),
                     slideFromRight = o.optBoolean("slideFromRight", false),
+                    topPullPanel = o.optBoolean("topPullPanel", true),
                     swipeUpSearch = o.optBoolean("swipeUpSearch", false),
                     useRoot = o.optBoolean("useRoot", false),
                     search = SearchCfg.fromJson(o.optJSONObject("search")),

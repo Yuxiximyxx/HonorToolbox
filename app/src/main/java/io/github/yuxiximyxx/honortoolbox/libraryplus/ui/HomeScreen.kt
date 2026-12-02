@@ -125,6 +125,17 @@ fun HomeScreen(
                 )
             }
         }
+        item { SmallTitle("资源库手势") }
+        item {
+            Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
+                SuperSwitch(
+                    title = "顶部下滑打开面板",
+                    summary = "内容在最上面时下滑：左半打开通知中心、右半打开控制中心，不再回桌面",
+                    checked = cfg.topPullPanel,
+                    onCheckedChange = { v -> update { it.copy(topPullPanel = v) } },
+                )
+            }
+        }
         item { SmallTitle("桌面手势") }
         item {
             Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {

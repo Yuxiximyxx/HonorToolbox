@@ -48,6 +48,7 @@ internal object HiboardHooks {
         hookFolderOrder(targets)
         hookSlideFromRight()
         hookSwipeToClose()
+        hookTopPullPanel()
     }
 
     fun onAppCreated(ctx: Context) {
@@ -612,6 +613,115 @@ internal object HiboardHooks {
                 before("determineStartScroll") { p ->
                     if (gClosing) p.result = true
                 })
+        }
+    }
+
+    // ------------------------------------------------------------------ 顶部下滑开面板
+    private var pDownX = 0f
+    private var pDownY = 0f
+    private var pDownTime = -1L
+    private var pDecided = false
+    private var pFired = false
+    private var pDragDownTime = -1L
+    private var pDragEngaged = false
+
+    /**
+     * 资源库内容在顶部时原生“下拉回桌面”：BaseWorkSpace.onInterceptTouchEvent 里
+     * determineStartScroll 返回 true 后工作区接管手势跟手拖动、松手关闭。
+     * 这里在同一条 dispatchTouchEvent 上观察：determineStartScroll 已对本条手势
+     * 返回 true（即原生关闭拖动已接管）、手指下滑过阈值且纵向占优时，按按下点
+     * 左右半屏展开通知中心 / 控制中心，并把本条手势余下事件改写为 ACTION_CANCEL，
+     * 让工作区取消拖动、不再关闭回桌面。任一环节失败都放行原生行为。
+     */
+    private fun hookTopPullPanel() {
+        val ws = try {
+            XposedHelpers.findClass(LIB_WORKSPACE, cl)
+        } catch (t: Throwable) {
+            synchronized(HookReport) { HookReport.failed += "HiLibraryWorkSpace(class,topPull)" }
+            Lg.e("HiLibraryWorkSpace not found (topPull)", t)
+            return
+        }
+        safe("HiLibraryWorkSpace.determineStartScroll(topPullObserve)") {
+            XposedHelpers.findAndHookMethod(ws, "determineStartScroll", MotionEvent::class.java,
+                after("determineStartScrollObserve") { p ->
+                    val ev = p.args[0] as? MotionEvent ?: return@after
+                    if (p.result == true) {
+                        pDragDownTime = ev.downTime
+                        pDragEngaged = true
+                    }
+                })
+        }
+        safe("HiLibraryWorkSpace.dispatchTouchEvent(topPullPanel)") {
+            XposedHelpers.findAndHookMethod(ws, "dispatchTouchEvent", MotionEvent::class.java,
+                before("topPullDispatch") { p ->
+                    val ev = p.args[0] as? MotionEvent ?: return@before
+                    val v = p.thisObject as ViewGroup
+                    when (ev.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> {
+                            pDownX = ev.x; pDownY = ev.y; pDownTime = ev.downTime
+                            pDecided = false; pFired = false
+                            return@before
+                        }
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                            if (pFired) {
+                                val c = MotionEvent.obtain(ev)
+                                c.action = MotionEvent.ACTION_CANCEL
+                                p.args[0] = c
+                                Lg.i("topPull: stream end rewritten to CANCEL")
+                            }
+                            if (ev.downTime == pDownTime) { pFired = false; pDecided = true }
+                            return@before
+                        }
+                    }
+                    if (ev.downTime != pDownTime) return@before
+                    if (pFired) {
+                        val c = MotionEvent.obtain(ev)
+                        c.action = MotionEvent.ACTION_CANCEL
+                        p.args[0] = c
+                        return@before
+                    }
+                    if (pDecided || ev.actionMasked != MotionEvent.ACTION_MOVE) return@before
+                    if (!cfg.topPullPanel) { pDecided = true; return@before }
+                    val dy = ev.y - pDownY
+                    val dx = ev.x - pDownX
+                    val slop = ViewConfiguration.get(v.context).scaledTouchSlop.toFloat()
+                    if (dy > slop * 3f && dy > abs(dx) * 1.5f) {
+                        pDecided = true
+                        val engaged = pDragEngaged && pDragDownTime == ev.downTime
+                        Lg.i("topPull: candidate dy=$dy dx=$dx down=($pDownX,$pDownY) closeDragEngaged=$engaged")
+                        if (!engaged) return@before
+                        val why = blockReason(v, ev)
+                        if (why != null) {
+                            Lg.i("topPull: skip ($why)")
+                            return@before
+                        }
+                        val left = pDownX < v.width / 2f
+                        if (expandPanel(v.context, left)) {
+                            pFired = true
+                            val c = MotionEvent.obtain(ev)
+                            c.action = MotionEvent.ACTION_CANCEL
+                            p.args[0] = c
+                            Lg.i("topPull: FIRED side=${if (left) "left->notifications" else "right->settings(control center)"} dy=$dy")
+                        }
+                    } else if (dy < -slop * 1.5f || abs(dx) > slop * 1.5f) {
+                        pDecided = true // 上滑 / 横向：不处理
+                    }
+                })
+        }
+    }
+
+    /** 在 hiboard 进程内反射 StatusBarManager 展开面板；成功返回 true，失败打日志并放行。 */
+    private fun expandPanel(ctx: Context, notifications: Boolean): Boolean {
+        val method = if (notifications) "expandNotificationsPanel" else "expandSettingsPanel"
+        return try {
+            val sbm = ctx.getSystemService(Context.STATUS_BAR_SERVICE)
+                ?: run { Lg.e("topPull: STATUS_BAR_SERVICE is null"); return false }
+            XposedHelpers.callMethod(sbm, method)
+            Lg.i("topPull: $method invoked ok")
+            true
+        } catch (t: Throwable) {
+            Lg.e("topPull: $method FAILED (fail-open)", t)
+            false
         }
     }
 

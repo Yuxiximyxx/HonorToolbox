@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.16-release.apk
+          cp "$SRC" dist/MagicCube-1.11.17-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.16-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.17-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,14 +66,14 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.16
-          name: 魔方 MagicCube 1.11.16
+          tag_name: v1.11.17
+          name: 魔方 MagicCube 1.11.17
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.16
+            ## 魔方 MagicCube 1.11.17
 
             ### 本版变化
 
-            **修 AI 侧边栏自绑通道的最后一步**：1.11.15 真机日志显示链路已全通——接收器注册成功、呼出广播收到、自绑智慧多窗服务成功、连接回调也到了——只差把 binder 转成可呼叫的代理时死掉：旧写法无参构造 AIDL 代理类，而该类只有带 binder 的构造器，当场抛错；且失败后绑定在系统层已建立，后续手势再也走不到连接回调。本版改走标准 AIDL 转代理路径（本地接口 → Stub.asInterface → 带 binder 构造器三级兜底），并在失败时主动解开楔死的绑定，下一次手势可重走完整流程。装后强停一次 SystemUI 或软重启。验法：把任一侧设为 AI 侧边栏，斜滑一次看侧边栏是否从对应侧呼出。
+            **资源库增强新增「顶部下滑打开面板」**（先在 LibraryPlus 独立版 v0.2.0 验通、本版合入）：资源库内容在最上面时下滑，左半打开通知中心、右半打开控制中心，不再回桌面。开关在 资源库增强 → 资源库手势 →「顶部下滑打开面板」，默认开启。装后强停一次资源库（hiboard）生效；若还装着独立版 LibraryPlus，记得停用它以免双重 hook。
 
           files: dist/*.apk
