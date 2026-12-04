@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.18-release.apk
+          cp "$SRC" dist/MagicCube-1.11.19-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.18-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.19-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,16 +66,16 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.18
-          name: 魔方 MagicCube 1.11.18
+          tag_name: v1.11.19
+          name: 魔方 MagicCube 1.11.19
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.18
+            ## 魔方 MagicCube 1.11.19
 
             ### 本版变化
 
-            **小黑盒增强新增「小程序导航条沉浸」**（先在 BetterHeybox 独立版 v0.10.4 验通、本版合入）：小黑盒的小程序（heybox-h5 的 H5 工具页）之前没有导航条沉浸、底部留实色带，本版给这类页面新增全量沉浸档——按页面内容识别全屏 WebView 容器（辅以小程序类名关键词），做透明导航条 + 清导航条 inset、内容铺到底，并守住导航条颜色不被小程序框架重置回实色。主界面原有的媒体/轻量两档沉浸与落法未动，去广告等其余功能未动，无新增开关。
+            **通知中心主题新增「设备中心退出返回控制中心」**（先在 HonorShadeClock 独立版 v2.0.42 验通、本版合入）：从控制中心点开设备中心全屏页后，按返回退出原本直接落到桌面；本版在设备中心页开始退出的瞬间抢信号（控制中心进程的 pause 广播为主路、任务移除事件与任务轮询兜底），随即重新展开控制中心，退出直接落回控制中心。开关在「通知中心主题 → 显示与开关」，默认开，关掉即恢复系统原行为；时钟头部等其余功能未动。已知：退出时仍可能闪 1~2 帧桌面（信号时机已到极限，独立版验通时即如此）。
 
-            装后把魔方作用域里的小黑盒重新勾上、强停一次小黑盒生效；若还装着独立版 BetterHeybox，记得在 LSPosed 里停用它以免双重 hook。
+            控制中心作用域已在推荐作用域内（耳机功能一直在用），装后强停一次控制中心、再重启一次系统界面生效。若还装着独立版 HonorShadeClock 并开着它的同名功能，请把独立版的同名开关关掉（或摘掉它的控制中心作用域），以免两边同时展开面板。
 
           files: dist/*.apk

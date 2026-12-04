@@ -20,6 +20,7 @@ import io.github.yuxiximyxx.honortoolbox.quickgesture.DockSidebarHook
 import io.github.yuxiximyxx.honortoolbox.quickgesture.QuickGestureHook
 import io.github.yuxiximyxx.honortoolbox.quickgesture.QuickGestureSideHook
 import io.github.yuxiximyxx.honortoolbox.searchalias.SearchAliasHook
+import io.github.yuxiximyxx.honortoolbox.shadeclock.DeviceCenterPauseSignal
 import io.github.yuxiximyxx.honortoolbox.shadeclock.ShadeClockHook
 import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassHook
 
@@ -146,6 +147,19 @@ class ToolboxHook : IXposedHookLoadPackage, IXposedHookInitPackageResources {
                 // 蓝牙进程内两台耳机的分发合并口径见 MagicXm4Hook
                 // 文件头（谓词互斥、键前缀与 SPP 通道隔离）
                 MagicXm4Hook.install(lpparam)
+                if (lpparam.packageName == "com.hihonor.controlcenter" &&
+                    FeatureGate.isEnabled(FeatureGate.SHADE_CLOCK, true)
+                ) {
+                    // 设备中心退出返回控制中心（v1.11.19 合入）的
+                    // 最早信号发送侧：设备中心页 onPause 且
+                    // isFinishing 时发广播给 SystemUI 侧的
+                    // DeviceCenterReturn；与接收侧同走通知中心
+                    // 主题总开关门控，见 shadeclock/
+                    // DeviceCenterPauseSignal。
+                    DeviceCenterPauseSignal.install(lpparam) { message ->
+                        ShadeClockHook.diag(message)
+                    }
+                }
             }
             "com.hihonor.systemui",
             "com.hihonor.magicvoice",

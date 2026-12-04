@@ -171,6 +171,15 @@ class ShadeClockHook : IXposedHookLoadPackage, IXposedHookInitPackageResources {
         HeaderOverlay.install(lpparam) { message -> diag(message) }
         // 隐藏运营商文字（v2.0.8）：与覆盖层相互独立，原头部模式下同样生效
         CarrierHider.install(lpparam) { message -> diag(message) }
+        // 设备中心退出返回控制中心（独立版 v2.0.39 立项、
+        // v2.0.42 验通，v1.11.19 合入）：hook 控制中心插件
+        // 回调 startSuperDevice 布防，三路信号（控制中心进程
+        // 的 pause 广播为主路、onTaskRemoved 事件与 150ms
+        // 轮询兜底）盯设备中心页退出、随即重新展开控制
+        // 中心；开关默认开、stamp 第 13 行，与覆盖层相互
+        // 独立。发送侧在 com.hihonor.controlcenter 进程，
+        // 由 ToolboxHook 分发 DeviceCenterPauseSignal。
+        DeviceCenterReturn.install(lpparam) { message -> diag(message) }
         // 真卡片探针（v2.0.31）：只加日志、零行为改变，进程内只跑一次
         // v2.0.36：先把宿主类加载器交给探针（hostbind 反射加载
         // framework 隐藏类时多一条路），再触发 init 路径。

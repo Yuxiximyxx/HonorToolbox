@@ -1571,7 +1571,9 @@ private data class ScopeGroup(val title: String, val hosts: List<ScopeHost>)
  * 功能的 hook 宿主，不列），其余 22 个宿主按功能分组；同一
  * 宿主被多个功能用时在各组里都列（药师同款做法）：
  * - 通知中心主题：systemui 本体 + launcher 只读探针
- *   （ShadeClockHook 的两个分发分支）；
+ *   （ShadeClockHook 的两个分发分支）+ 控制中心进程的
+ *   设备中心退出信号发送侧（v1.11.19 合入；该宿主本身
+ *   早在 v1.4.0 随耳机功能进作用域清单，计数不变）；
  * - 锁屏：锁屏快捷面板（LockPanel，v1.9.0 合入）的
  *   systemui 本体；
  * - 手势与唤醒：快服务改向的 servicecenter + AI 侧边栏
@@ -1595,6 +1597,7 @@ private val SCOPE_GROUPS: List<ScopeGroup> = listOf(
         listOf(
             ScopeHost("com.android.systemui", "通知中心主题"),
             ScopeHost("com.hihonor.android.launcher", "通知中心主题 · 桌面只读探针"),
+            ScopeHost("com.hihonor.controlcenter", "通知中心主题 · 设备中心退出信号"),
         ),
     ),
     ScopeGroup(

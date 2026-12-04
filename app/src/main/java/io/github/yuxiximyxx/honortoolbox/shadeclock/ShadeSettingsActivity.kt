@@ -199,6 +199,12 @@ internal fun ShadeSettingsScreen(
     var hideCarrier by remember {
         mutableStateOf(prefs.getBoolean(ThemeStore.KEY_HIDE_CARRIER, true))
     }
+    // 设备中心退出返回控制中心（独立版 v2.0.39 立项、
+    // v1.11.19 合入）：全局一份、默认开，经 stamp 第 13 行
+    // 下发，SystemUI 侧免强停切换。
+    var deviceCenterBack by remember {
+        mutableStateOf(prefs.getBoolean(ThemeStore.KEY_DEVICE_CENTER_BACK, true))
+    }
     // 头部卡片（v2.0.32）：全局一份——模式开关默认开、默认
     // 选中天气小卡；选卡列表在「头部卡片」二级页按应用分组
     // 折叠展示，进页后在 IO 线程枚举一次全机 provider。
@@ -357,6 +363,12 @@ internal fun ShadeSettingsScreen(
     fun saveHideCarrier(value: Boolean) {
         hideCarrier = value
         prefs.edit().putBoolean(ThemeStore.KEY_HIDE_CARRIER, value).apply()
+        syncStamp()
+    }
+
+    fun saveDeviceCenterBack(value: Boolean) {
+        deviceCenterBack = value
+        prefs.edit().putBoolean(ThemeStore.KEY_DEVICE_CENTER_BACK, value).apply()
         syncStamp()
     }
 
@@ -662,6 +674,12 @@ internal fun ShadeSettingsScreen(
                                 summary = "开：锁屏、控制中心、通知中心左上角的运营商文字（中国联通等）不显示（默认开）",
                                 checked = hideCarrier,
                                 onCheckedChange = { saveHideCarrier(it) },
+                            )
+                            SuperSwitch(
+                                title = "设备中心退出返回控制中心",
+                                summary = "开：从控制中心打开设备中心后，按返回退出时直接回到控制中心、不露桌面（默认开）；关：退出直接回桌面（系统原行为）。控制中心作用域已在推荐作用域内，装后强停一次控制中心生效",
+                                checked = deviceCenterBack,
+                                onCheckedChange = { saveDeviceCenterBack(it) },
                             )
                         }
                         SmallTitle(
