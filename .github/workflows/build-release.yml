@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.17-release.apk
+          cp "$SRC" dist/MagicCube-1.11.18-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.17-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.18-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,14 +66,16 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.17
-          name: 魔方 MagicCube 1.11.17
+          tag_name: v1.11.18
+          name: 魔方 MagicCube 1.11.18
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.17
+            ## 魔方 MagicCube 1.11.18
 
             ### 本版变化
 
-            **资源库增强新增「顶部下滑打开面板」**（先在 LibraryPlus 独立版 v0.2.0 验通、本版合入）：资源库内容在最上面时下滑，左半打开通知中心、右半打开控制中心，不再回桌面。开关在 资源库增强 → 资源库手势 →「顶部下滑打开面板」，默认开启。装后强停一次资源库（hiboard）生效；若还装着独立版 LibraryPlus，记得停用它以免双重 hook。
+            **小黑盒增强新增「小程序导航条沉浸」**（先在 BetterHeybox 独立版 v0.10.4 验通、本版合入）：小黑盒的小程序（heybox-h5 的 H5 工具页）之前没有导航条沉浸、底部留实色带，本版给这类页面新增全量沉浸档——按页面内容识别全屏 WebView 容器（辅以小程序类名关键词），做透明导航条 + 清导航条 inset、内容铺到底，并守住导航条颜色不被小程序框架重置回实色。主界面原有的媒体/轻量两档沉浸与落法未动，去广告等其余功能未动，无新增开关。
+
+            装后把魔方作用域里的小黑盒重新勾上、强停一次小黑盒生效；若还装着独立版 BetterHeybox，记得在 LSPosed 里停用它以免双重 hook。
 
           files: dist/*.apk
