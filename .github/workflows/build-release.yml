@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.19-release.apk
+          cp "$SRC" dist/MagicCube-1.11.20-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.19-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.20-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,16 +66,18 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.19
-          name: 魔方 MagicCube 1.11.19
+          tag_name: v1.11.20
+          name: 魔方 MagicCube 1.11.20
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.19
+            ## 魔方 MagicCube 1.11.20
 
             ### 本版变化
 
-            **通知中心主题新增「设备中心退出返回控制中心」**（先在 HonorShadeClock 独立版 v2.0.42 验通、本版合入）：从控制中心点开设备中心全屏页后，按返回退出原本直接落到桌面；本版在设备中心页开始退出的瞬间抢信号（控制中心进程的 pause 广播为主路、任务移除事件与任务轮询兜底），随即重新展开控制中心，退出直接落回控制中心。开关在「通知中心主题 → 显示与开关」，默认开，关掉即恢复系统原行为；时钟头部等其余功能未动。已知：退出时仍可能闪 1~2 帧桌面（信号时机已到极限，独立版验通时即如此）。
+            **「应用」页新增「书旗净化」**（ShuqiPure 独立版 v1.0.2 全量合入，适配书旗小说 12.7.3.271）：去广告（冷启/热启开屏、阅读插页、阅读横幅、书架横幅、书架推广横幅，默认开）、跟随系统日夜模式（默认开）、界面精简（隐藏追剧页签、猜你喜欢、历史入口卡、阅读页会员横条、阅读页显示系统导航条并沉浸，默认开；隐藏底栏角标/红点默认关）、底栏页签自定义隐藏（书城/福利/分类/我的各自独立开关，默认不隐藏）。改开关经 Provider 直供、最迟 3 秒生效，不用强停书旗；会员解锁不在本功能范围内（HookVip 在管），互不冲突。
 
-            控制中心作用域已在推荐作用域内（耳机功能一直在用），装后强停一次控制中心、再重启一次系统界面生效。若还装着独立版 HonorShadeClock 并开着它的同名功能，请把独立版的同名开关关掉（或摘掉它的控制中心作用域），以免两边同时展开面板。
+            本版新增作用域「书旗小说」（com.shuqi.controller）：装后在 LSPosed 里给魔方多勾这一个作用域，再强停一次书旗生效。
+
+            **注意**：独立版 ShuqiPure 的开关设置不会迁移过来，请在魔方「应用 → 书旗净化」里重新设置（包括此前在独立版手动开过的「隐藏福利页签」）；装好本版后请停用独立版 ShuqiPure，避免双重 hook。其余功能未动。
 
           files: dist/*.apk

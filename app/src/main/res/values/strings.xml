@@ -38,6 +38,8 @@
         <item>com.tencent.qt.qtl</item>
         <!-- 小黑盒增强（BetterHeybox 合入，v1.7.0） -->
         <item>com.max.xiaoheihe</item>
+        <!-- 书旗净化（ShuqiPure 合入，v1.11.20） -->
+        <item>com.shuqi.controller</item>
         <!-- 输入法玻璃（MOS液态输入合入，v1.8.0）：微信输入法 + 豆包输入法 -->
         <item>com.tencent.wetype</item>
         <item>com.bytedance.android.doubaoime</item>

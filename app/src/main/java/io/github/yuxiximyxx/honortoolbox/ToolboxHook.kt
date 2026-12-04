@@ -20,6 +20,7 @@ import io.github.yuxiximyxx.honortoolbox.quickgesture.DockSidebarHook
 import io.github.yuxiximyxx.honortoolbox.quickgesture.QuickGestureHook
 import io.github.yuxiximyxx.honortoolbox.quickgesture.QuickGestureSideHook
 import io.github.yuxiximyxx.honortoolbox.searchalias.SearchAliasHook
+import io.github.yuxiximyxx.honortoolbox.shuqipure.ShuqiPureHook
 import io.github.yuxiximyxx.honortoolbox.shadeclock.DeviceCenterPauseSignal
 import io.github.yuxiximyxx.honortoolbox.shadeclock.ShadeClockHook
 import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassHook
@@ -66,6 +67,10 @@ import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassHook
  *   YukiHook 声明式 hook 经适配层译成传统 API、各功能开关
  *   即门控不经 FeatureGate，配置走 Provider 直供，见
  *   betterheybox/BetterHeyboxHook）。
+ * - com.shuqi.controller：书旗净化（ShuqiPure，v1.11.20 合入；
+ *   独立版 v1.0.2 全部 hook 逐字移植、各功能开关即门控不经
+ *   FeatureGate，配置走 Provider 直供 + 3 秒缓存，见
+ *   shuqipure/ShuqiPureHook）。
  * - com.tencent.wetype / com.bytedance.android.doubaoime：
  *   输入法玻璃（MOS液态输入，v1.8.0 合入；libxposed 现代 API
  *   经适配层译成传统 API、总开关即门控，配置走 Provider
@@ -217,6 +222,12 @@ class ToolboxHook : IXposedHookLoadPackage, IXposedHookInitPackageResources {
                 // 在小黑盒全部进程装载（与原 Yuki 入口同口径），
                 // 开关即门控、配置 Provider 现读，见 BetterHeyboxHook。
                 BetterHeyboxHook.install(lpparam)
+            }
+            "com.shuqi.controller" -> {
+                // 书旗净化（ShuqiPure 合入，v1.11.20）：独立版
+                // v1.0.2 全部 hook 逐字移植，开关即门控、配置
+                // Provider 直供 + 3 秒缓存，见 ShuqiPureHook。
+                ShuqiPureHook.install(lpparam)
             }
             "com.tencent.wetype",
             "com.bytedance.android.doubaoime" -> {

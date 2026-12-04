@@ -113,6 +113,7 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import io.github.yuxiximyxx.honortoolbox.libraryplus.HonorSearchScreen
 import io.github.yuxiximyxx.honortoolbox.libraryplus.LibraryPlusScreen
 import io.github.yuxiximyxx.honortoolbox.betterheybox.BetterHeyboxScreen
+import io.github.yuxiximyxx.honortoolbox.shuqipure.ShuqiPureScreen
 import io.github.yuxiximyxx.honortoolbox.inlinefill.InlineFillScreen
 import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassScreen
 import io.github.yuxiximyxx.honortoolbox.palmpurify.PalmPurifyScreen
@@ -358,8 +359,8 @@ private enum class ToolboxTab { Home, System, Apps, Settings }
 /** 「系统」页内部页：分组总览 / 各功能的完整设置子页。 */
 private enum class SystemPage { Root, QuickGesture, NavWake, Shade, LockPanel, NightIcon, LibraryPlus, HonorSearch }
 
-/** 「应用」页内部页：总览 / 掌盟净化（v1.6.0）/ 小黑盒增强（v1.7.0）/ 输入法玻璃（v1.8.0）/ 内联填充（v1.11.0）设置子页。 */
-private enum class AppsPage { Root, PalmPurify, Heybox, WetypeGlass, InlineFill }
+/** 「应用」页内部页：总览 / 掌盟净化（v1.6.0）/ 小黑盒增强（v1.7.0）/ 输入法玻璃（v1.8.0）/ 内联填充（v1.11.0）/ 书旗净化（v1.11.20）设置子页。 */
+private enum class AppsPage { Root, PalmPurify, Heybox, WetypeGlass, InlineFill, ShuqiPure }
 
 /** 首页内部页：总览 / 按功能分组的重启作用域页（v1.6.2）。 */
 private enum class HomePage { Root, ScopeRestart }
@@ -608,6 +609,7 @@ private fun ToolboxHost(
                     onOpenHeybox = { appsPage = AppsPage.Heybox },
                     onOpenWetypeGlass = { appsPage = AppsPage.WetypeGlass },
                     onOpenInlineFill = { appsPage = AppsPage.InlineFill },
+                    onOpenShuqiPure = { appsPage = AppsPage.ShuqiPure },
                 )
                 AppsPage.PalmPurify -> PalmPurifyScreen(
                     onBack = { appsPage = AppsPage.Root },
@@ -622,6 +624,10 @@ private fun ToolboxHost(
                     bottomInset = bottomInset,
                 )
                 AppsPage.InlineFill -> InlineFillScreen(
+                    onBack = { appsPage = AppsPage.Root },
+                    bottomInset = bottomInset,
+                )
+                AppsPage.ShuqiPure -> ShuqiPureScreen(
                     onBack = { appsPage = AppsPage.Root },
                     bottomInset = bottomInset,
                 )
@@ -1586,7 +1592,8 @@ private data class ScopeGroup(val title: String, val hosts: List<ScopeHost>)
  *   控制中心卡 + 蓝牙/耳机服务/SWS/控制中心四进程，与
  *   ToolboxHook 分发一致）；
  * - 应用增强：掌盟净化的 com.tencent.qt.qtl + 小黑盒增强的
- *   com.max.xiaoheihe（v1.7.0 起同组并列）+ 输入法玻璃的
+ *   com.max.xiaoheihe（v1.7.0 起同组并列）+ 书旗净化的
+ *   com.shuqi.controller（v1.11.20 起同组并列）+ 输入法玻璃的
  *   两个输入法（v1.8.0 起同组）+ 内联填充的系统框架与
  *   六个输入法（v1.11.0 起同组，微信/豆包与输入法玻璃共用
  *   一行、注记合并）。
@@ -1640,6 +1647,7 @@ private val SCOPE_GROUPS: List<ScopeGroup> = listOf(
         listOf(
             ScopeHost("com.tencent.qt.qtl", "掌盟净化"),
             ScopeHost("com.max.xiaoheihe", "小黑盒增强"),
+            ScopeHost("com.shuqi.controller", "书旗净化"),
             ScopeHost("com.tencent.wetype", "输入法玻璃 / 内联填充"),
             ScopeHost("com.bytedance.android.doubaoime", "输入法玻璃 / 内联填充"),
             ScopeHost("android", "内联填充 · 系统框架"),
@@ -2051,7 +2059,7 @@ private fun SystemScreen(
  * 应用页（v1.6.0 起有真内容）：给第三方应用做的增强放这里，
  * 按组排列、以后同类模块继续往下加组。第一组「应用增强」
  * 收掌盟净化（v1.6.0）、小黑盒增强（v1.7.0）、输入法玻璃
- * （v1.8.0）与内联填充（v1.11.0）的入口。
+ * （v1.8.0）、内联填充（v1.11.0）与书旗净化（v1.11.20）的入口。
  */
 @Composable
 private fun AppsScreen(
@@ -2060,6 +2068,7 @@ private fun AppsScreen(
     onOpenHeybox: () -> Unit,
     onOpenWetypeGlass: () -> Unit,
     onOpenInlineFill: () -> Unit,
+    onOpenShuqiPure: () -> Unit,
 ) {
     Scaffold(
         containerColor = MiuixTheme.colorScheme.surface,
@@ -2103,6 +2112,11 @@ private fun AppsScreen(
                         title = "内联填充",
                         summary = "让密码管理器的建议直接进输入法候选栏（KeyFill）",
                         onClick = onOpenInlineFill,
+                    )
+                    SuperArrow(
+                        title = "书旗净化",
+                        summary = "给书旗小说去广告、精简界面并跟随系统日夜模式",
+                        onClick = onOpenShuqiPure,
                     )
                 }
                 Card(

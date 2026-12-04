@@ -206,6 +206,15 @@
             android:authorities="io.github.yuxiximyxx.honortoolbox.searchalias"
             android:exported="true" />
 
+        <!-- 书旗净化的配置 Provider（v1.11.20，ShuqiPure 合
+             入）：hook 进程（书旗）经 call("get") 现读工具箱
+             镜像偏好里的开关表（带 3 秒缓存），authority 与
+             其余七个错开。 -->
+        <provider
+            android:name=".shuqipure.ShuqiConfigProvider"
+            android:authorities="io.github.yuxiximyxx.honortoolbox.shuqipure"
+            android:exported="true" />
+
         <!-- Xposed Module 声明（传统 API） -->
         <meta-data
             android:name="xposedmodule"

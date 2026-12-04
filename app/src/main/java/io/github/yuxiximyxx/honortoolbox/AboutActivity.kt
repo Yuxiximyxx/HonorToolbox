@@ -88,6 +88,7 @@ internal fun AboutScreen(onBack: () -> Unit) {
                             "· MagicXM4 —— 索尼 WH-1000XM4 设备中心\n" +
                             "· PalmPurify —— 掌盟净化\n" +
                             "· BetterHeybox —— 小黑盒增强\n" +
+                            "· ShuqiPure —— 书旗净化\n" +
                             "· MOS液态输入 —— 输入法玻璃（作者 熠寻，Apache-2.0）\n" +
                             "· LockPanel —— 锁屏快捷面板（作者 chaosz，由 APK 反编译移植）\n" +
                             "· KeyFill —— 内联填充（作者 木瓜_，Apache-2.0）\n" +
