@@ -37,7 +37,51 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  *
  * v1.11.22：版本卡下方加一行可点的「GitHub 仓库」条目，
  * 点击用浏览器打开魔方仓库，其余内容不动。
+ *
+ * v1.11.23：「来源」名单逐条改成独立行，有仓库的条目可点，
+ * 点击用浏览器打开对应仓库；LockPanel 原项目无公开仓库
+ * （见 NOTICE），保持不可点并在行内注明。
  */
+/**
+ * 来源名单一行（v1.11.23）：[url] 非空时整行可点，用浏览器
+ * 打开对应仓库；为空（如 LockPanel 无公开仓库）只展示。
+ */
+@Composable
+private fun SourceRow(
+    context: android.content.Context,
+    name: String,
+    desc: String,
+    url: String?,
+) {
+    val rowModifier = if (url != null) {
+        Modifier
+            .fillMaxWidth()
+            .clickable {
+                try {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse(url))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                    )
+                } catch (t: Throwable) {
+                    // 无可用浏览器时静默，不影响本页其余内容
+                }
+            }
+    } else {
+        Modifier.fillMaxWidth()
+    }
+    Column(
+        modifier = rowModifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Text(name, fontSize = 14.sp)
+        Text(
+            desc,
+            fontSize = 13.sp,
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+    }
+}
+
 @Composable
 internal fun AboutScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -114,26 +158,74 @@ internal fun AboutScreen(onBack: () -> Unit) {
                     insideMargin = PaddingValues(start = 4.dp, top = 16.dp),
                 )
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        "本应用由以下自有模块合并而来（原仓库保持不变）：\n" +
-                            "· HonorShadeClock —— 通知中心主题\n" +
-                            "· QuickGesture —— 快服务手势改向\n" +
-                            "· NavWake —— 长按导航条唤醒\n" +
-                            "· NightIcon —— 图标日夜切换\n" +
-                            "· LibraryPlus —— 资源库增强\n" +
-                            "· MagicPods —— OPPO Enco Free4 设备中心\n" +
-                            "· MagicXM4 —— 索尼 WH-1000XM4 设备中心\n" +
-                            "· PalmPurify —— 掌盟净化\n" +
-                            "· BetterHeybox —— 小黑盒增强\n" +
-                            "· ShuqiPure —— 书旗净化\n" +
-                            "· MOS液态输入 —— 输入法玻璃（作者 熠寻，Apache-2.0）\n" +
-                            "· LockPanel —— 锁屏快捷面板（作者 chaosz，由 APK 反编译移植）\n" +
-                            "· KeyFill —— 内联填充（作者 木瓜_，Apache-2.0）\n" +
-                            "· WeTypeInline —— 内联填充 · 渲染服务层（自有模块）",
-                        fontSize = 13.sp,
-                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
+                    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Text(
+                            "本应用由以下模块合并而来（原仓库保持不变），点条目可打开对应仓库：",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                        )
+                        SourceRow(
+                            context, "HonorShadeClock", "通知中心主题",
+                            "https://github.com/Yuxiximyxx/HonorShadeClock",
+                        )
+                        SourceRow(
+                            context, "QuickGesture", "快服务手势改向",
+                            "https://github.com/Yuxiximyxx/QuickGesture",
+                        )
+                        SourceRow(
+                            context, "NavWake", "长按导航条唤醒",
+                            "https://github.com/Yuxiximyxx/NavWake",
+                        )
+                        SourceRow(
+                            context, "NightIcon", "图标日夜切换",
+                            "https://github.com/Yuxiximyxx/NightIcon",
+                        )
+                        SourceRow(
+                            context, "LibraryPlus", "资源库增强",
+                            "https://github.com/Yuxiximyxx/LibraryPlus",
+                        )
+                        SourceRow(
+                            context, "MagicPods", "OPPO Enco Free4 设备中心",
+                            "https://github.com/Yuxiximyxx/MagicPods",
+                        )
+                        SourceRow(
+                            context, "MagicXM4", "索尼 WH-1000XM4 设备中心",
+                            "https://github.com/Yuxiximyxx/MagicXM4",
+                        )
+                        SourceRow(
+                            context, "PalmPurify", "掌盟净化",
+                            "https://github.com/Yuxiximyxx/PalmPurify",
+                        )
+                        SourceRow(
+                            context, "BetterHeybox", "小黑盒增强",
+                            "https://github.com/Mrmiaomrzh/BetterHeybox",
+                        )
+                        SourceRow(
+                            context, "ShuqiPure", "书旗净化",
+                            "https://github.com/Yuxiximyxx/ShuqiPure",
+                        )
+                        SourceRow(
+                            context, "MOS液态输入",
+                            "输入法玻璃（作者 熠寻，Apache-2.0）",
+                            "https://github.com/superboyyy/mos-input-glass",
+                        )
+                        SourceRow(
+                            context, "LockPanel",
+                            "锁屏快捷面板（作者 chaosz，由 APK 反编译移植；原项目无公开仓库）",
+                            null,
+                        )
+                        SourceRow(
+                            context, "KeyFill",
+                            "内联填充（作者 木瓜_，Apache-2.0）",
+                            "https://github.com/zrmugua/keyfill",
+                        )
+                        SourceRow(
+                            context, "WeTypeInline",
+                            "内联填充 · 渲染服务层（自有模块）",
+                            "https://github.com/Yuxiximyxx/WeTypeInline",
+                        )
+                    }
                 }
             }
         }

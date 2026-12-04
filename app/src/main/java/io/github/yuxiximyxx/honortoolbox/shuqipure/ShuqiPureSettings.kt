@@ -2,15 +2,19 @@ package io.github.yuxiximyxx.honortoolbox.shuqipure
 
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -44,6 +48,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 「书旗界面精简」（应用页「界面与沉浸」组：跟随系统日夜
  * ＋界面精简＋底栏页签隐藏 11 项）；同一份清单按分区过滤
  * 渲染，键名、默认值、文案逐项不变。
+ *
+ * v1.11.23：随书旗净化升到独立版 v1.0.7 水平补三处设置——
+ * 「书旗去广告」页去广告组加「屏蔽章末推广」；「书旗界面
+ * 精简」页界面精简组加「夜间模式可自定义颜色」，并新增
+ * 「启动」组（启动页单选，默认书架，放在界面精简组与
+ * 底栏页签隐藏组之间，同独立版分组次序）；键与文案与
+ * 独立版一致。
  */
 private const val SHUQI_PACKAGE = "com.shuqi.controller"
 private const val ADAPTED_VERSION = "12.7.3.271"
@@ -79,6 +90,10 @@ private val AD_ITEMS = listOf(
         ShuqiConfig.KEY_AD_BOOKSHELF_PROMO, "书架推广横幅",
         "书架顶部的运营推广横幅不再展示",
     ),
+    SwitchItem(
+        ShuqiConfig.KEY_AD_CHAPTER_END_PROMO, "屏蔽章末推广",
+        "每章读完插入的「看这本书的人都在追」短剧推广页不再出现（作者说/评论入口不受影响）",
+    ),
 )
 
 private val FOLLOW_ITEMS = listOf(
@@ -108,6 +123,10 @@ private val CLEAN_ITEMS = listOf(
     SwitchItem(
         ShuqiConfig.KEY_CLEAN_READER_NAV_BAR, "导航条沉浸（全局）",
         "书旗全部页面与弹层（含段落评论）的导航条保持显示、透明沉浸，正文铺到导航条下方，不留实色带；阅读页另有强化处理",
+    ),
+    SwitchItem(
+        ShuqiConfig.KEY_CLEAN_NIGHT_CUSTOM_COLOR, "夜间模式可自定义颜色",
+        "夜间时在阅读设置里换背景/字体颜色，不再被切回日间模式，选的颜色直接在夜间生效",
     ),
     SwitchItem(
         ShuqiConfig.KEY_CLEAN_TAB_BADGES, "隐藏底栏角标/红点",
@@ -226,6 +245,13 @@ private fun ShuqiPureScreen(
                 }
             }
 
+            item { SmallTitle("启动") }
+            item {
+                Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
+                    StartupTabRows(bump)
+                }
+            }
+
             item { SmallTitle("底栏页签隐藏") }
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -268,6 +294,62 @@ private fun ShuqiPureScreen(
             }
             }
         }
+    }
+}
+
+private val STARTUP_TAB_OPTIONS = listOf(
+    "tag_bookshelf" to "书架",
+    "tag_bookstore" to "书城",
+    "tag_welfare" to "福利",
+    "tag_category" to "分类",
+    "tag_personal" to "我的",
+)
+
+/**
+ * 「启动页」单选（v1.11.23，随独立版 v1.0.3 落法合入）：
+ * 书旗冷启默认落书城（宿主 getDefaultTagName 的缺省值），
+ * 这里选进程冷启后主界面首次装配完成时要切到的页签；存
+ * 字符串键 [ShuqiConfig.KEY_STARTUP_TAB]，与开关同源经
+ * Provider 供出。若所选页签被「底栏页签隐藏」关掉，hook
+ * 侧自动回退书架。
+ */
+@Composable
+private fun StartupTabRows(bump: () -> Unit) {
+    val context = LocalContext.current
+    var selected by remember {
+        mutableStateOf(ShuqiConfig.readStartupTab(context))
+    }
+    Column {
+        for ((tag, label) in STARTUP_TAB_OPTIONS) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable {
+                        selected = tag
+                        ShuqiConfig.writeStartupTab(context, tag)
+                        bump()
+                    }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "启动页：$label",
+                    modifier = Modifier.weight(1f),
+                )
+                if (selected == tag) {
+                    Text(
+                        "✓ 已选",
+                        color = MiuixTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        Text(
+            "冷启动书旗后落在所选页签（默认书架）；只在进程冷启首次进主界面时生效，热启不抢当前页",
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            style = MiuixTheme.textStyles.body2,
+        )
     }
 }
 

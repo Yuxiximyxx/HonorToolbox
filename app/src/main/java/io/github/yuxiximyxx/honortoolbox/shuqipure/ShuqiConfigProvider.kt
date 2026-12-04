@@ -14,7 +14,9 @@ import android.os.Bundle
  *
  * 数据源与设置页同源：设置页读写的镜像偏好 [ShuqiConfig.PREFS_NAME]，
  * 本 Provider 在本应用进程内经 [ShuqiConfig.readAll] 读同一份供出。
- * 只读：除 call("get") 外不提供任何读写方法。
+ * 读走 call("get")；唯一的写方法（v1.0.5）是
+ * call("set_night_skin", 皮肤名)：夜间自定义颜色的记录由
+ * hook 进程回写落盘，供书旗进程重启后恢复（空串=清除）。
  */
 class ShuqiConfigProvider : ContentProvider() {
 
@@ -25,6 +27,15 @@ class ShuqiConfigProvider : ContentProvider() {
         return when (method) {
             ShuqiConfig.PROVIDER_METHOD_GET -> Bundle().apply {
                 for ((key, value) in ShuqiConfig.readAll(ctx)) putBoolean(key, value)
+                putString(ShuqiConfig.KEY_STARTUP_TAB, ShuqiConfig.readStartupTab(ctx))
+                putString(
+                    ShuqiConfig.KEY_NIGHT_CUSTOM_SKIN,
+                    ShuqiConfig.readNightCustomSkin(ctx),
+                )
+            }
+            ShuqiConfig.PROVIDER_METHOD_SET_NIGHT_SKIN -> {
+                ShuqiConfig.writeNightCustomSkin(ctx, arg)
+                null
             }
             else -> null
         }

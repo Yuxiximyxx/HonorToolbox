@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.22-release.apk
+          cp "$SRC" dist/MagicCube-1.11.23-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.22-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.23-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,17 +66,22 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.22
-          name: 魔方 MagicCube 1.11.22
+          tag_name: v1.11.23
+          name: 魔方 MagicCube 1.11.23
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.22
+            ## 魔方 MagicCube 1.11.23
 
             ### 本版变化
 
-            - **书旗导航条沉浸扩到全局**：「书旗界面精简」页的开关改名「导航条沉浸（全局）」（原「阅读页显示系统导航条」，键不变、老设置直接沿用）——书旗全部页面与弹层的导航条统一保持显示、透明沉浸、背景铺到导航条下方，不留实色带。段落评论弹层重点覆盖（它本质是对话框主题的独立 Activity，之前底部有一条白色实带，本版消除）；宿主的普通 Dialog 弹层一并处理。阅读页原有的强化处理保留不变。
-            - **关于页加仓库入口**：关于页版本卡下方新增「GitHub 仓库」一行，点击用浏览器打开本仓库。
+            - **书旗净化升到独立版 v1.0.7 水平**（独立版已真机验通收口，本版整套合入）：
+              - **导航条沉浸修正版**：v1.11.22 的全局沉浸在段落评论弹层被真机证伪（底部白带还在）——本版补齐三件：应用前先给窗口补绘制系统栏背景的 flag 再压透明色、段评容器被宿主垫起的底部 padding 压回 0、段评窗口背景压透明，并保留窗口状态回读打点。
+              - **启动页自定义**：「书旗界面精简」页新增「启动」组单选（书架/书城/福利/分类/我的，默认书架），冷启动书旗落在所选页，热启不抢当前页；所选页被底栏隐藏时自动回退书架。
+              - **屏蔽章末推广**：「书旗去广告」页新增开关（默认开）——章末的短剧推广页与荐书卡都堵，插入点与两条链的数据请求分发双层拦截，章末不再为推广发请求；作者说/评论入口不受影响。
+              - **夜间模式可自定义颜色**：「书旗界面精简」页新增开关（默认开）——夜间在阅读设置里换背景/字体颜色不再被切回日间，只换正文页底色与字色，顶部菜单与状态栏保持夜间深色；选择会落盘，退出阅读再进自动恢复；恢复纯夜间只认在面板里真点「夜间」一项。
+              - **卡顿节流**：阅读页 flags 改写加整数快速路径与窗口判定缓存、补设按窗口去重；章末五入口带频次/耗时打点（LSPosed 日志搜 [ShuqiPure]）。
+            - **关于页来源名单可点**：「来源」名单逐条改成独立行，有公开仓库的条目点击用浏览器打开对应仓库；LockPanel 原项目无公开仓库，保持不可点并在行内注明。
 
-            其余功能与 v1.11.21 的排版结构未动。
+            装好本版后请停用独立版 ShuqiPure，避免双重 hook；魔方里书旗的既有开关设置沿用，新增三项按上面落点重设即可。
 
           files: dist/*.apk
