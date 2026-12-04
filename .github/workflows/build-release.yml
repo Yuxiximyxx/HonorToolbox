@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.21-release.apk
+          cp "$SRC" dist/MagicCube-1.11.22-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.21-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.22-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,19 +66,17 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.21
-          name: 魔方 MagicCube 1.11.21
+          tag_name: v1.11.22
+          name: 魔方 MagicCube 1.11.22
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.21
+            ## 魔方 MagicCube 1.11.22
 
             ### 本版变化
 
-            **功能排版重规划（纯呈现层重排）**：设置项、默认值、hook 与落盘配置一律不动，老配置装新版直接沿用，不需要重新设置。
+            - **书旗导航条沉浸扩到全局**：「书旗界面精简」页的开关改名「导航条沉浸（全局）」（原「阅读页显示系统导航条」，键不变、老设置直接沿用）——书旗全部页面与弹层的导航条统一保持显示、透明沉浸、背景铺到导航条下方，不留实色带。段落评论弹层重点覆盖（它本质是对话框主题的独立 Activity，之前底部有一条白色实带，本版消除）；宿主的普通 Dialog 弹层一并处理。阅读页原有的强化处理保留不变。
+            - **关于页加仓库入口**：关于页版本卡下方新增「GitHub 仓库」一行，点击用浏览器打开本仓库。
 
-            - 「系统」页按场景重排为 6 组 10 条：通知中心 / 锁屏 / 桌面与资源库 / 搜索 / 手势与唤醒 / 设备中心。原「耳机」组并入「设备中心」；「设备中心退出返回控制中心」开关从通知中心主题子页迁到系统页设备中心组（仍随通知中心主题总开关一同生效，落盘不变）；荣耀搜索从「桌面」组独立成「搜索」组。
-            - 「应用」页从「1 组 5 个模块入口」改成按用途 4 组 9 条：去广告与净化 / 界面与沉浸 / 输入增强 / 工具。条目是功能不是模块：掌盟拆「掌盟净化 / 掌盟沉浸」两个入口；书旗拆「书旗去广告 / 书旗界面精简」两个入口；小黑盒原来一页近百项拆成四个子页（去广告与过滤 / 界面精简 / 浏览增强 / 媒体与自动化）；输入法玻璃的 5 个高级组下沉到「高级设置」二级页。
-
-            其余功能未动。
+            其余功能与 v1.11.21 的排版结构未动。
 
           files: dist/*.apk

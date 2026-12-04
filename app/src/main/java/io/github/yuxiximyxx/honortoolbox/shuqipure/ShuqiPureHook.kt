@@ -2,6 +2,7 @@ package io.github.yuxiximyxx.honortoolbox.shuqipure
 
 import android.app.Activity
 import android.app.AndroidAppHelper
+import android.app.Dialog
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
@@ -48,6 +49,15 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage
  * 作用域：仅 com.shuqi.controller。会员解锁由 HookVip 负责，
  * 本模块不碰任何会员逻辑。
  *
+ * v1.11.22（魔方）：导航条沉浸从阅读页扩到全局——开关
+ * clean_reader_nav_bar 不改名改键、语义扩权：新增全局层
+ * （12b 节，path=global/global-flags/paragraph/dialog）
+ * 覆盖宿主全部非阅读页 Activity 窗口与 Dialog 窗口，段评
+ * 弹层 CommentContainerDialog（本质是 translucent 主题的
+ * Activity）重点覆盖；阅读页原四路覆盖保留为强化层，两
+ * 层按窗口登记表分工、不重复打架。证据见 ShuqiPure 仓
+ * docs/analysis.md 第 16 节。
+ *
  * v1.11.20 合入魔方：独立版 ShuqiPure v1.0.2 的全部 hook
  * 逐字移植，仅底座适配——入口改由 ToolboxHook 按宿主包名
  * 分发到 [install]、配置 Provider 换工具箱侧
@@ -75,6 +85,7 @@ object ShuqiPureHook {
         install("history_card") { hookHistoryCard(cl) }
         install("reader_vip_bar") { hookReaderVipBar(cl) }
         install("reader_nav_bar") { hookReaderNavBar(cl) }
+        install("global_nav_bar") { hookGlobalNavBar(cl) }
         install("tab_hide") { hookTabHide(cl) }
     }
 
@@ -859,6 +870,259 @@ object ShuqiPureHook {
             )
         } catch (t: Throwable) {
             log("reader_nav_bar window-flags hook unavailable: ${t.message}")
+        }
+    }
+
+    // ---------- 12b. 全局导航条沉浸（v1.11.22；开关 clean_reader_nav_bar 扩权） ----------
+
+    /** 全局层登记表（弱引用）：非阅读页 Activity 窗口与宿主 Dialog 窗口。 */
+    private val globalWindows: MutableSet<Window> =
+        Collections.synchronizedSet(
+            Collections.newSetFromMap(WeakHashMap<Window, Boolean>()),
+        )
+    private val globalDecorViews: MutableSet<View> =
+        Collections.synchronizedSet(
+            Collections.newSetFromMap(WeakHashMap<View, Boolean>()),
+        )
+
+    /** 全局层日志去重表（与阅读页 lastPathLog 分开，文案前缀不同）。 */
+    private val lastGlobalLog = HashMap<String, String>()
+
+    private fun logGlobal(key: String, msg: String) {
+        val full = "global nav bar: $msg"
+        synchronized(lastGlobalLog) {
+            if (lastGlobalLog[key] == full) return
+            lastGlobalLog[key] = full
+        }
+        log(full)
+    }
+
+    /** 沿 context 链找 Activity（找不到返回 null，调用方 fail-open 跳过）。 */
+    private fun contextActivity(context: Context?): Activity? {
+        var ctx = context
+        while (ctx != null) {
+            if (ctx is Activity) return ctx
+            ctx = (ctx as? ContextWrapper)?.baseContext
+        }
+        return null
+    }
+
+    /** 窗口归属者简名（日志用）：decor 的 context 链上的 Activity 类简名。 */
+    private fun ownerName(decor: View): String {
+        val activity = contextActivity(decor.context) ?: return "unknown"
+        return activity.javaClass.simpleName
+    }
+
+    private fun registerGlobalWindow(window: Window) {
+        try {
+            globalWindows.add(window)
+            try {
+                globalDecorViews.add(window.decorView)
+            } catch (t: Throwable) {
+                // decor 尚未生成时跳过，后续补设时机还会再登记
+            }
+        } catch (t: Throwable) {
+            log("global_nav_bar register failed: ${t.message}")
+        }
+    }
+
+    /**
+     * 全局层单次应用：导航条颜色/分隔线压透明、关对比度衬底、
+     * decor 只「补」LAYOUT_HIDE_NAVIGATION | LAYOUT_STABLE
+     * （背景延伸铺满导航条之下），不摘宿主任何既有位——普通
+     * 页面的全屏/隐藏语义保持宿主原样，阅读页的摘位强化仍
+     * 由阅读页层（12 节）独占。
+     */
+    private fun applyGlobalNavToWindow(window: Window, tag: String) {
+        try {
+            if (!cfg(ShuqiConfig.KEY_CLEAN_READER_NAV_BAR)) return
+            val decor = window.decorView ?: return
+            registerGlobalWindow(window)
+            val before = decor.systemUiVisibility
+            val after = before or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            if (after != before) decor.systemUiVisibility = after
+            window.navigationBarColor = Color.TRANSPARENT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                window.navigationBarDividerColor = Color.TRANSPARENT
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.isNavigationBarContrastEnforced = false
+            }
+            val owner = ownerName(decor)
+            logGlobal(
+                "apply-$tag-$owner",
+                "path=global tag=$tag owner=$owner" +
+                    " decorVis=$after navColor=${window.navigationBarColor}",
+            )
+        } catch (t: Throwable) {
+            log("global_nav_bar apply failed: ${t.message}")
+        }
+    }
+
+    /** 获焦/恢复后的补设：立即一遍 + 延迟 400ms 一遍（同阅读页层的抗覆盖时序）。 */
+    private fun scheduleGlobalNavApply(activity: Activity, source: String) {
+        try {
+            if (!cfg(ShuqiConfig.KEY_CLEAN_READER_NAV_BAR)) return
+            val window = activity.window ?: return
+            registerGlobalWindow(window)
+            val decor = window.decorView ?: return
+            decor.post { applyGlobalNavToWindow(window, "global-$source") }
+            decor.postDelayed(
+                { applyGlobalNavToWindow(window, "global-$source-delayed") }, 400L,
+            )
+        } catch (t: Throwable) {
+            log("global_nav_bar schedule failed: ${t.message}")
+        }
+    }
+
+    /**
+     * v1.11.22 全局层（证据见 ShuqiPure 仓 docs/analysis.md
+     * 第 16 节）。开关仍是 clean_reader_nav_bar（不改名
+     * 改键、免迁移），语义从「阅读页」扩到「全应用」：
+     * - path=global：宿主进程内全部非阅读页 Activity 的
+     *   onCreate 登记 + onResume/获焦补设（立即+400ms）；
+     * - path=global-flags：已登记窗口内 setSystemUiVisibility
+     *   持久化，只补 LAYOUT_HIDE_NAVIGATION 防宿主后续写
+     *   flags 把铺底位冲掉（阅读窗口登记在阅读页层名下，
+     *   本层主动跳过，两层不打架）；
+     * - path=paragraph：段评弹层 CommentContainerDialog
+     *   本质是 Activity（Theme.ActivityDialogStyle2，
+     *   translucent 对话框主题），onCreate 后立即应用一次
+     *   （赶在首帧前）+ 400ms 延迟再应用，专治截图里的
+     *   底部白色实带；其 onResume 由 path=global 通用路覆盖；
+     * - path=dialog：宿主 Dialog.show() 后对对话框窗口同
+     *   做颜色/衬底处理（owner 不是 Activity 的不碰）。
+     * 本层只在书旗进程内安装，输入法等系统级窗口在别的
+     * 进程，天然不在作用域内；判定拿不准一律 fail-open。
+     */
+    private fun hookGlobalNavBar(cl: ClassLoader) {
+        val readActivityClass = try {
+            XposedHelpers.findClass("com.shuqi.y4.activity.BaseReadActivity", cl)
+        } catch (t: Throwable) {
+            log("global_nav_bar reader class unresolved (treat all as global): ${t.message}")
+            null
+        }
+        fun isReaderActivity(activity: Activity): Boolean =
+            readActivityClass?.isInstance(activity) == true
+
+        // path=global：生命周期登记与补设（按实例跳过阅读页）
+        XposedHelpers.findAndHookMethod(
+            Activity::class.java, "onCreate", Bundle::class.java,
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val activity = param.thisObject as? Activity ?: return
+                    if (!isReaderActivity(activity)) {
+                        activity.window?.let { registerGlobalWindow(it) }
+                    }
+                }
+            },
+        )
+        XposedHelpers.findAndHookMethod(
+            Activity::class.java, "onResume",
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    val activity = param.thisObject as? Activity ?: return
+                    if (!isReaderActivity(activity)) {
+                        scheduleGlobalNavApply(activity, "resume")
+                    }
+                }
+            },
+        )
+        XposedHelpers.findAndHookMethod(
+            Activity::class.java, "onWindowFocusChanged",
+            Boolean::class.javaPrimitiveType,
+            object : XC_MethodHook() {
+                override fun afterHookedMethod(param: MethodHookParam) {
+                    if (param.args.getOrNull(0) != true) return
+                    val activity = param.thisObject as? Activity ?: return
+                    if (!isReaderActivity(activity)) {
+                        scheduleGlobalNavApply(activity, "focus")
+                    }
+                }
+            },
+        )
+
+        // path=global-flags：已登记的全局窗口内 flags 持久化（只补铺底位）
+        XposedHelpers.findAndHookMethod(
+            View::class.java, "setSystemUiVisibility",
+            Int::class.javaPrimitiveType,
+            object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    try {
+                        if (!cfg(ShuqiConfig.KEY_CLEAN_READER_NAV_BAR)) return
+                        val view = param.thisObject as? View ?: return
+                        val root = view.rootView ?: return
+                        if (readerDecorViews.contains(root)) return
+                        if (!globalDecorViews.contains(root)) return
+                        val old = param.args[0] as Int
+                        val rewritten = old or
+                            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        if (rewritten != old) {
+                            param.args[0] = rewritten
+                            logGlobal(
+                                "flags-${view.javaClass.name}",
+                                "path=global-flags carrier=${view.javaClass.simpleName}" +
+                                    " $old -> $rewritten",
+                            )
+                        }
+                    } catch (t: Throwable) {
+                        log("global_nav_bar flags decision failed: ${t.message}")
+                    }
+                }
+            },
+        )
+
+        // path=paragraph：段评弹层（Activity 形态）创建即应用 + 延迟补设
+        try {
+            val paragraphClass = XposedHelpers.findClass(
+                "com.shuqi.platform.comment.comment.container.CommentContainerDialog", cl,
+            )
+            XposedHelpers.findAndHookMethod(
+                paragraphClass, "onCreate", Bundle::class.java,
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        val activity = param.thisObject as? Activity ?: return
+                        val window = activity.window ?: return
+                        applyGlobalNavToWindow(window, "paragraph-create")
+                        try {
+                            window.decorView.postDelayed(
+                                {
+                                    applyGlobalNavToWindow(
+                                        window, "paragraph-delayed",
+                                    )
+                                }, 400L,
+                            )
+                        } catch (t: Throwable) {
+                            // 延迟补设失败不影响立即应用
+                        }
+                    }
+                },
+            )
+        } catch (t: Throwable) {
+            log("global_nav_bar paragraph hook unavailable: ${t.message}")
+        }
+
+        // path=dialog：宿主 Dialog 窗口同处理（owner 必须是 Activity）
+        try {
+            XposedHelpers.findAndHookMethod(
+                Dialog::class.java, "show",
+                object : XC_MethodHook() {
+                    override fun afterHookedMethod(param: MethodHookParam) {
+                        try {
+                            val dialog = param.thisObject as? Dialog ?: return
+                            if (contextActivity(dialog.context) == null) return
+                            val window = dialog.window ?: return
+                            applyGlobalNavToWindow(window, "dialog")
+                        } catch (t: Throwable) {
+                            log("global_nav_bar dialog decision failed: ${t.message}")
+                        }
+                    }
+                },
+            )
+        } catch (t: Throwable) {
+            log("global_nav_bar dialog hook unavailable: ${t.message}")
         }
     }
 

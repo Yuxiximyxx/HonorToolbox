@@ -26,7 +26,10 @@ import android.os.Bundle
  *   v1.0.1 新增的点名精简项默认开：[KEY_CLEAN_HIDE_DRAMA_TAB]、
  *   [KEY_CLEAN_HIDE_GUESS_LIKE]、[KEY_CLEAN_HIDE_READER_VIP_BAR]、
  *   [KEY_CLEAN_READER_NAV_BAR]；v1.0.2 再加
- *   [KEY_CLEAN_HIDE_HISTORY_CARD]（默认开）
+ *   [KEY_CLEAN_HIDE_HISTORY_CARD]（默认开）。
+ *   v1.11.22 起 [KEY_CLEAN_READER_NAV_BAR] 键名不变、
+ *   语义扩权为全应用导航条沉浸（全局层 + 阅读页强化层
+ *   共用此开关），设置页文案改为「导航条沉浸（全局）」。
  * - 底栏页签隐藏默认关（=不隐藏）：[KEY_HIDE_TAB_BOOKSTORE]、
  *   [KEY_HIDE_TAB_WELFARE]、[KEY_HIDE_TAB_CATEGORY]、
  *   [KEY_HIDE_TAB_PERSONAL]

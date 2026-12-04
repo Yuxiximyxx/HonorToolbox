@@ -1,5 +1,8 @@
 package io.github.yuxiximyxx.honortoolbox
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -10,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -30,9 +34,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  *
  * v1.1.0：原独立 Activity 已并入魔方单 Activity 宿主，本页
  * 是从首页底部入口进的栏外页（不进底栏），内容不变。
+ *
+ * v1.11.22：版本卡下方加一行可点的「GitHub 仓库」条目，
+ * 点击用浏览器打开魔方仓库，其余内容不动。
  */
 @Composable
 internal fun AboutScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
     Scaffold(
         containerColor = MiuixTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets(0.dp),
@@ -69,6 +77,35 @@ internal fun AboutScreen(onBack: () -> Unit) {
                             fontSize = 13.sp,
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                             modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                }
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                        .clickable {
+                            try {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse("https://github.com/Yuxiximyxx/MagicCube"),
+                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                )
+                            } catch (t: Throwable) {
+                                // 无可用浏览器时静默，不影响本页其余内容
+                            }
+                        },
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Text("GitHub 仓库", fontSize = 15.sp)
+                        Text(
+                            "github.com/Yuxiximyxx/MagicCube",
+                            fontSize = 13.sp,
+                            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(top = 4.dp),
                         )
                     }
                 }

@@ -106,8 +106,8 @@ private val CLEAN_ITEMS = listOf(
         "阅读页底部中间的会员推广文案不再显示，左右时间/进度不受影响",
     ),
     SwitchItem(
-        ShuqiConfig.KEY_CLEAN_READER_NAV_BAR, "阅读页显示系统导航条",
-        "阅读时导航条保持显示且透明沉浸，正文铺到导航条下方",
+        ShuqiConfig.KEY_CLEAN_READER_NAV_BAR, "导航条沉浸（全局）",
+        "书旗全部页面与弹层（含段落评论）的导航条保持显示、透明沉浸，正文铺到导航条下方，不留实色带；阅读页另有强化处理",
     ),
     SwitchItem(
         ShuqiConfig.KEY_CLEAN_TAB_BADGES, "隐藏底栏角标/红点",
