@@ -200,11 +200,9 @@ internal fun ShadeSettingsScreen(
         mutableStateOf(prefs.getBoolean(ThemeStore.KEY_HIDE_CARRIER, true))
     }
     // 设备中心退出返回控制中心（独立版 v2.0.39 立项、
-    // v1.11.19 合入）：全局一份、默认开，经 stamp 第 13 行
-    // 下发，SystemUI 侧免强停切换。
-    var deviceCenterBack by remember {
-        mutableStateOf(prefs.getBoolean(ThemeStore.KEY_DEVICE_CENTER_BACK, true))
-    }
+    // v1.11.19 合入）：开关自 v1.11.21 起迁到「系统」根页的
+    // 设备中心组（场景归位）；键与 stamp 第 13 行下发不变，
+    // 根页写同一键后同样调 ThemeStore.writeStamp 同步。
     // 头部卡片（v2.0.32）：全局一份——模式开关默认开、默认
     // 选中天气小卡；选卡列表在「头部卡片」二级页按应用分组
     // 折叠展示，进页后在 IO 线程枚举一次全机 provider。
@@ -363,12 +361,6 @@ internal fun ShadeSettingsScreen(
     fun saveHideCarrier(value: Boolean) {
         hideCarrier = value
         prefs.edit().putBoolean(ThemeStore.KEY_HIDE_CARRIER, value).apply()
-        syncStamp()
-    }
-
-    fun saveDeviceCenterBack(value: Boolean) {
-        deviceCenterBack = value
-        prefs.edit().putBoolean(ThemeStore.KEY_DEVICE_CENTER_BACK, value).apply()
         syncStamp()
     }
 
@@ -675,12 +667,8 @@ internal fun ShadeSettingsScreen(
                                 checked = hideCarrier,
                                 onCheckedChange = { saveHideCarrier(it) },
                             )
-                            SuperSwitch(
-                                title = "设备中心退出返回控制中心",
-                                summary = "开：从控制中心打开设备中心后，按返回退出时直接回到控制中心、不露桌面（默认开）；关：退出直接回桌面（系统原行为）。控制中心作用域已在推荐作用域内，装后强停一次控制中心生效",
-                                checked = deviceCenterBack,
-                                onCheckedChange = { saveDeviceCenterBack(it) },
-                            )
+                            // 「设备中心退出返回控制中心」开关已迁到
+                            // 「系统」根页设备中心组（v1.11.21），此处不再重复出现。
                         }
                         SmallTitle(
                             text = "区域高度",

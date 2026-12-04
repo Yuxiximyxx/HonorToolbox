@@ -38,6 +38,12 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 这里重新设置（包括此前在独立版手动开过的「隐藏福利
  * 页签」）。适配书旗版本 12.7.3.271；会员解锁不在本功能
  * 范围内（HookVip 在管），两边互不冲突。
+ *
+ * v1.11.21：按用途拆成两个子页——「书旗去广告」（应用页
+ * 「去广告与净化」组：去广告 6 项＋状态/使用说明）与
+ * 「书旗界面精简」（应用页「界面与沉浸」组：跟随系统日夜
+ * ＋界面精简＋底栏页签隐藏 11 项）；同一份清单按分区过滤
+ * 渲染，键名、默认值、文案逐项不变。
  */
 private const val SHUQI_PACKAGE = "com.shuqi.controller"
 private const val ADAPTED_VERSION = "12.7.3.271"
@@ -137,8 +143,25 @@ private fun installedVersion(context: Context, pkg: String): String? {
     }
 }
 
+/** 书旗子页分区（v1.11.21 按用途拆页）。 */
+private enum class ShuqiSection { Ads, Clean }
+
 @Composable
-internal fun ShuqiPureScreen(
+internal fun ShuqiAdsScreen(
+    onBack: () -> Unit,
+    bottomInset: Dp = 0.dp,
+) = ShuqiPureScreen(ShuqiSection.Ads, "书旗去广告", onBack, bottomInset)
+
+@Composable
+internal fun ShuqiCleanScreen(
+    onBack: () -> Unit,
+    bottomInset: Dp = 0.dp,
+) = ShuqiPureScreen(ShuqiSection.Clean, "书旗界面精简", onBack, bottomInset)
+
+@Composable
+private fun ShuqiPureScreen(
+    section: ShuqiSection,
+    title: String,
     onBack: () -> Unit,
     bottomInset: Dp = 0.dp,
 ) {
@@ -149,7 +172,7 @@ internal fun ShuqiPureScreen(
 
     CompositionLocalProvider(LocalLpBottomInset provides bottomInset) {
         MiuixPage(
-            title = "书旗净化",
+            title = title,
             onBack = onBack,
             actions = {
                 RestartScopeAction(
@@ -159,6 +182,7 @@ internal fun ShuqiPureScreen(
             },
         ) {
             @Suppress("UNUSED_EXPRESSION") tick
+            if (section == ShuqiSection.Ads) {
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                     Text(
@@ -170,7 +194,9 @@ internal fun ShuqiPureScreen(
                     )
                 }
             }
+            }
 
+            if (section == ShuqiSection.Ads) {
             item { SmallTitle("去广告") }
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -179,7 +205,9 @@ internal fun ShuqiPureScreen(
                     }
                 }
             }
+            }
 
+            if (section == ShuqiSection.Clean) {
             item { SmallTitle("跟随系统") }
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -206,7 +234,9 @@ internal fun ShuqiPureScreen(
                     }
                 }
             }
+            }
 
+            if (section == ShuqiSection.Ads) {
             item { SmallTitle("状态") }
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -235,6 +265,7 @@ internal fun ShuqiPureScreen(
                         style = MiuixTheme.textStyles.body2,
                     )
                 }
+            }
             }
         }
     }

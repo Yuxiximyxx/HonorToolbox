@@ -52,6 +52,13 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * v1.10.0：按小乐定案去掉「液态玻璃」「底部导航栏」两组，
  * 小黑盒底栏今后由 LiquidTab 模块统一接管；软件内面板的
  * 同名两组同步去除（见 SettingsEntryHook）。
+ *
+ * v1.11.21：按用途拆成四个子页（应用页根页分属三组）——
+ * 「小黑盒去广告与过滤」（去广告与净化组）、「小黑盒界面
+ * 精简」（界面与沉浸组）、「小黑盒浏览增强」与「小黑盒
+ * 媒体与自动化」（工具组）。实现仍是同一份分组内容、按
+ * [HeyboxSection] 过滤渲染：分组标题、顺序、键名、默认值
+ * 逐项不变，配置同走 [HeyboxSettingsStore]，不做数据迁移。
  */
 private class EditReq(
     val key: String,
@@ -67,8 +74,37 @@ private class ChoiceReq(
     val onPick: (Int) -> Unit,
 )
 
+/** 小黑盒子页分区（v1.11.21 按用途拆页）。 */
+private enum class HeyboxSection { Ads, Clean, Browse, Media }
+
 @Composable
-internal fun BetterHeyboxScreen(
+internal fun HeyboxAdsScreen(
+    onBack: () -> Unit,
+    bottomInset: Dp = 0.dp,
+) = BetterHeyboxScreen(HeyboxSection.Ads, "小黑盒去广告与过滤", onBack, bottomInset)
+
+@Composable
+internal fun HeyboxCleanScreen(
+    onBack: () -> Unit,
+    bottomInset: Dp = 0.dp,
+) = BetterHeyboxScreen(HeyboxSection.Clean, "小黑盒界面精简", onBack, bottomInset)
+
+@Composable
+internal fun HeyboxBrowseScreen(
+    onBack: () -> Unit,
+    bottomInset: Dp = 0.dp,
+) = BetterHeyboxScreen(HeyboxSection.Browse, "小黑盒浏览增强", onBack, bottomInset)
+
+@Composable
+internal fun HeyboxMediaScreen(
+    onBack: () -> Unit,
+    bottomInset: Dp = 0.dp,
+) = BetterHeyboxScreen(HeyboxSection.Media, "小黑盒媒体与自动化", onBack, bottomInset)
+
+@Composable
+private fun BetterHeyboxScreen(
+    section: HeyboxSection,
+    title: String,
     onBack: () -> Unit,
     bottomInset: Dp = 0.dp,
 ) {
@@ -80,7 +116,7 @@ internal fun BetterHeyboxScreen(
 
     CompositionLocalProvider(LocalLpBottomInset provides bottomInset) {
         MiuixPage(
-            title = "小黑盒增强",
+            title = title,
             onBack = onBack,
             actions = {
                 RestartScopeAction(
@@ -101,6 +137,7 @@ internal fun BetterHeyboxScreen(
             },
         ) {
             @Suppress("UNUSED_EXPRESSION") tick
+            if (section == HeyboxSection.Ads) {
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                     Text(
@@ -114,7 +151,9 @@ internal fun BetterHeyboxScreen(
                     )
                 }
             }
+            }
 
+            if (section == HeyboxSection.Ads) {
             group("广告过滤")
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -191,7 +230,9 @@ internal fun BetterHeyboxScreen(
                     HeySwitch("接龙判定忽略表情", "[cube_xxx] 不计入残留字数", App.KEY_RELAY_IGNORE_EMOJI, bump)
                 }
             }
+            }
 
+            if (section == HeyboxSection.Clean) {
             group("搜索页精简")
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -225,21 +266,27 @@ internal fun BetterHeyboxScreen(
                     )
                 }
             }
+            }
 
+            if (section == HeyboxSection.Ads) {
             group("分享净化")
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                     HeySwitch("净化分享链接", null, App.KEY_PURIFY_SHARE_LINK, bump)
                 }
             }
+            }
 
+            if (section == HeyboxSection.Media) {
             group("收藏管理")
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
                     HeySwitch("自动清理失效收藏", "打开收藏列表发现失效内容时自动清理", App.KEY_FAVOUR_AUTO_CLEAN, bump)
                 }
             }
+            }
 
+            if (section == HeyboxSection.Clean) {
             group("消息红点")
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -260,7 +307,9 @@ internal fun BetterHeyboxScreen(
                     HeySwitch("屏蔽双列信息流", "信息流恢复为单列", App.KEY_SINGLE_COLUMN_FEED, bump)
                 }
             }
+            }
 
+            if (section == HeyboxSection.Browse) {
             group("解除复制")
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -299,7 +348,9 @@ internal fun BetterHeyboxScreen(
                     HeySwitch("网页日志", "记录打开过的页面与标题", App.KEY_WEB_LOG, bump)
                 }
             }
+            }
 
+            if (section == HeyboxSection.Media) {
             group("视频下载")
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -465,7 +516,9 @@ internal fun BetterHeyboxScreen(
                     )
                 }
             }
+            }
 
+            if (section == HeyboxSection.Browse) {
             group("通用")
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -484,6 +537,7 @@ internal fun BetterHeyboxScreen(
                         style = MiuixTheme.textStyles.body2,
                     )
                 }
+            }
             }
         }
     }

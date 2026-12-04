@@ -112,10 +112,15 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import io.github.yuxiximyxx.honortoolbox.libraryplus.HonorSearchScreen
 import io.github.yuxiximyxx.honortoolbox.libraryplus.LibraryPlusScreen
-import io.github.yuxiximyxx.honortoolbox.betterheybox.BetterHeyboxScreen
-import io.github.yuxiximyxx.honortoolbox.shuqipure.ShuqiPureScreen
+import io.github.yuxiximyxx.honortoolbox.betterheybox.HeyboxAdsScreen
+import io.github.yuxiximyxx.honortoolbox.betterheybox.HeyboxBrowseScreen
+import io.github.yuxiximyxx.honortoolbox.betterheybox.HeyboxCleanScreen
+import io.github.yuxiximyxx.honortoolbox.betterheybox.HeyboxMediaScreen
+import io.github.yuxiximyxx.honortoolbox.shuqipure.ShuqiAdsScreen
+import io.github.yuxiximyxx.honortoolbox.shuqipure.ShuqiCleanScreen
 import io.github.yuxiximyxx.honortoolbox.inlinefill.InlineFillScreen
 import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassScreen
+import io.github.yuxiximyxx.honortoolbox.palmpurify.PalmImmersiveScreen
 import io.github.yuxiximyxx.honortoolbox.palmpurify.PalmPurifyScreen
 import io.github.yuxiximyxx.honortoolbox.magicpods.EarphoneDetailActivity
 import io.github.yuxiximyxx.honortoolbox.magicxm4.EarphoneDetailActivity as Xm4EarphoneDetailActivity
@@ -359,8 +364,18 @@ private enum class ToolboxTab { Home, System, Apps, Settings }
 /** 「系统」页内部页：分组总览 / 各功能的完整设置子页。 */
 private enum class SystemPage { Root, QuickGesture, NavWake, Shade, LockPanel, NightIcon, LibraryPlus, HonorSearch }
 
-/** 「应用」页内部页：总览 / 掌盟净化（v1.6.0）/ 小黑盒增强（v1.7.0）/ 输入法玻璃（v1.8.0）/ 内联填充（v1.11.0）/ 书旗净化（v1.11.20）设置子页。 */
-private enum class AppsPage { Root, PalmPurify, Heybox, WetypeGlass, InlineFill, ShuqiPure }
+/**
+ * 「应用」页内部页（v1.11.21 按用途重排后）：总览 / 掌盟净化 /
+ * 掌盟沉浸 / 小黑盒四子页（去广告与过滤、界面精简、浏览增强、
+ * 媒体与自动化）/ 书旗两子页（去广告、界面精简）/ 输入法玻璃 /
+ * 内联填充。
+ */
+private enum class AppsPage {
+    Root, PalmPurify, PalmImmersive,
+    HeyboxAds, HeyboxClean, HeyboxBrowse, HeyboxMedia,
+    ShuqiAds, ShuqiClean,
+    WetypeGlass, InlineFill,
+}
 
 /** 首页内部页：总览 / 按功能分组的重启作用域页（v1.6.2）。 */
 private enum class HomePage { Root, ScopeRestart }
@@ -475,6 +490,22 @@ private fun ToolboxHost(
         }
     }
 
+    fun setDeviceCenterBack(enabled: Boolean) {
+        state = state.copy(deviceCenterBackEnabled = enabled)
+        scope.launch {
+            val ok = withContext(Dispatchers.IO) {
+                // 与通知中心主题设置页同源：键 device_center_back
+                // 落 shadeclock 的 settings 偏好，再重写 stamp
+                //（第 13 行）下发，落盘语义与子页里改完全一致。
+                val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+                prefs.edit().putBoolean(ThemeStore.KEY_DEVICE_CENTER_BACK, enabled).apply()
+                ThemeStore.writeStamp(context, prefs)
+            }
+            syncHint = if (ok) null else "配置同步失败，请再操作一次"
+            if (!ok) refresh()
+        }
+    }
+
     fun selectTab(next: ToolboxTab) {
         // 已在系统页子页时再点「系统」栏：回系统页总览
         if (next == ToolboxTab.System && tab == ToolboxTab.System) {
@@ -550,6 +581,7 @@ private fun ToolboxHost(
                     onToggleNavWake = { setNavwake(it) },
                     onToggleShade = { setShadeclock(it) },
                     onToggleNightIcon = { setNighticon(it) },
+                    onToggleDeviceCenterBack = { setDeviceCenterBack(it) },
                     onOpenQuickGesture = { systemPage = SystemPage.QuickGesture },
                     onOpenNavWake = { systemPage = SystemPage.NavWake },
                     onOpenShade = { systemPage = SystemPage.Shade },
@@ -606,16 +638,45 @@ private fun ToolboxHost(
                 AppsPage.Root -> AppsScreen(
                     bottomInset = bottomInset,
                     onOpenPalmPurify = { appsPage = AppsPage.PalmPurify },
-                    onOpenHeybox = { appsPage = AppsPage.Heybox },
+                    onOpenPalmImmersive = { appsPage = AppsPage.PalmImmersive },
+                    onOpenHeyboxAds = { appsPage = AppsPage.HeyboxAds },
+                    onOpenHeyboxClean = { appsPage = AppsPage.HeyboxClean },
+                    onOpenHeyboxBrowse = { appsPage = AppsPage.HeyboxBrowse },
+                    onOpenHeyboxMedia = { appsPage = AppsPage.HeyboxMedia },
+                    onOpenShuqiAds = { appsPage = AppsPage.ShuqiAds },
+                    onOpenShuqiClean = { appsPage = AppsPage.ShuqiClean },
                     onOpenWetypeGlass = { appsPage = AppsPage.WetypeGlass },
                     onOpenInlineFill = { appsPage = AppsPage.InlineFill },
-                    onOpenShuqiPure = { appsPage = AppsPage.ShuqiPure },
                 )
                 AppsPage.PalmPurify -> PalmPurifyScreen(
                     onBack = { appsPage = AppsPage.Root },
                     bottomInset = bottomInset,
                 )
-                AppsPage.Heybox -> BetterHeyboxScreen(
+                AppsPage.PalmImmersive -> PalmImmersiveScreen(
+                    onBack = { appsPage = AppsPage.Root },
+                    bottomInset = bottomInset,
+                )
+                AppsPage.HeyboxAds -> HeyboxAdsScreen(
+                    onBack = { appsPage = AppsPage.Root },
+                    bottomInset = bottomInset,
+                )
+                AppsPage.HeyboxClean -> HeyboxCleanScreen(
+                    onBack = { appsPage = AppsPage.Root },
+                    bottomInset = bottomInset,
+                )
+                AppsPage.HeyboxBrowse -> HeyboxBrowseScreen(
+                    onBack = { appsPage = AppsPage.Root },
+                    bottomInset = bottomInset,
+                )
+                AppsPage.HeyboxMedia -> HeyboxMediaScreen(
+                    onBack = { appsPage = AppsPage.Root },
+                    bottomInset = bottomInset,
+                )
+                AppsPage.ShuqiAds -> ShuqiAdsScreen(
+                    onBack = { appsPage = AppsPage.Root },
+                    bottomInset = bottomInset,
+                )
+                AppsPage.ShuqiClean -> ShuqiCleanScreen(
                     onBack = { appsPage = AppsPage.Root },
                     bottomInset = bottomInset,
                 )
@@ -624,10 +685,6 @@ private fun ToolboxHost(
                     bottomInset = bottomInset,
                 )
                 AppsPage.InlineFill -> InlineFillScreen(
-                    onBack = { appsPage = AppsPage.Root },
-                    bottomInset = bottomInset,
-                )
-                AppsPage.ShuqiPure -> ShuqiPureScreen(
                     onBack = { appsPage = AppsPage.Root },
                     bottomInset = bottomInset,
                 )
@@ -1923,6 +1980,7 @@ private fun SystemScreen(
     onToggleNavWake: (Boolean) -> Unit,
     onToggleShade: (Boolean) -> Unit,
     onToggleNightIcon: (Boolean) -> Unit,
+    onToggleDeviceCenterBack: (Boolean) -> Unit,
     onOpenQuickGesture: () -> Unit,
     onOpenNavWake: () -> Unit,
     onOpenShade: () -> Unit,
@@ -1955,29 +2013,8 @@ private fun SystemScreen(
                     .padding(bottom = 24.dp + bottomInset),
             ) {
                 SmallTitle(
-                    text = "手势与唤醒",
-                    insideMargin = PaddingValues(start = 4.dp),
-                )
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    FeatureRow(
-                        title = "快服务手势改向",
-                        summary = state.quickgestureSummary,
-                        checked = state.quickgestureEnabled,
-                        onCheckedChange = onToggleQuickGesture,
-                        onClick = onOpenQuickGesture,
-                    )
-                    FeatureRow(
-                        title = "长按导航条唤醒",
-                        summary = "把长按导航条唤醒 YOYO 改成打开自选应用",
-                        checked = state.navwakeEnabled,
-                        onCheckedChange = onToggleNavWake,
-                        onClick = onOpenNavWake,
-                    )
-                }
-
-                SmallTitle(
                     text = "通知中心",
-                    insideMargin = PaddingValues(start = 4.dp, top = 16.dp),
+                    insideMargin = PaddingValues(start = 4.dp),
                 )
                 Card(modifier = Modifier.fillMaxWidth()) {
                     FeatureRow(
@@ -2002,7 +2039,7 @@ private fun SystemScreen(
                 }
 
                 SmallTitle(
-                    text = "桌面",
+                    text = "桌面与资源库",
                     insideMargin = PaddingValues(start = 4.dp, top = 16.dp),
                 )
                 Card(modifier = Modifier.fillMaxWidth()) {
@@ -2015,29 +2052,71 @@ private fun SystemScreen(
                     )
                     SuperArrow(
                         title = "资源库增强",
-                        summary = "隐藏应用、文件夹改名与新建分类、桌面手势",
+                        summary = "隐藏应用、分类、排序与手势",
                         onClick = onOpenLibraryPlus,
                     )
+                }
+
+                SmallTitle(
+                    text = "搜索",
+                    insideMargin = PaddingValues(start = 4.dp, top = 16.dp),
+                )
+                Card(modifier = Modifier.fillMaxWidth()) {
                     SuperArrow(
                         title = "荣耀搜索",
-                        summary = "净化、搜索范围、搜索引擎与应用别名",
+                        summary = "净化、搜索范围、搜索引擎、应用别名",
                         onClick = onOpenHonorSearch,
                     )
                 }
 
                 SmallTitle(
-                    text = "耳机",
+                    text = "手势与唤醒",
                     insideMargin = PaddingValues(start = 4.dp, top = 16.dp),
                 )
                 Card(modifier = Modifier.fillMaxWidth()) {
+                    FeatureRow(
+                        title = "快服务手势改向",
+                        summary = state.quickgestureSummary,
+                        checked = state.quickgestureEnabled,
+                        onCheckedChange = onToggleQuickGesture,
+                        onClick = onOpenQuickGesture,
+                    )
+                    FeatureRow(
+                        title = "长按导航条唤醒",
+                        summary = "把长按导航条唤醒 YOYO 改成打开自选应用",
+                        checked = state.navwakeEnabled,
+                        onCheckedChange = onToggleNavWake,
+                        onClick = onOpenNavWake,
+                    )
+                }
+
+                SmallTitle(
+                    text = "设备中心",
+                    insideMargin = PaddingValues(start = 4.dp, top = 16.dp),
+                )
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    // v1.11.21 自通知中心主题子页迁来：它管的是
+                    // 控制中心↔设备中心往返，场景归本组；代码里
+                    // 仍受通知中心主题总开关（FeatureGate）门控，
+                    // 落盘仍走 stamp 第 13 行，摘要在此注明门控。
+                    BasicComponent(
+                        title = "设备中心退出返回控制中心",
+                        summary = "退出设备中心直接回控制中心（随通知中心主题总开关一同生效）",
+                        endActions = {
+                            Switch(
+                                checked = state.deviceCenterBackEnabled,
+                                onCheckedChange = onToggleDeviceCenterBack,
+                            )
+                        },
+                    )
                     SuperArrow(
-                        title = "OPPO Enco Free4 设备中心",
-                        summary = "MagicPods：电量、降噪、EQ、手势与固件（v1.4.0 合入）",
+                        title = "OPPO Enco Free4",
+                        summary = "电量、降噪、EQ、手势与固件",
                         onClick = onOpenEarphone,
                     )
                     SuperArrow(
-                        title = "索尼 WH-1000XM4 设备中心",
-                        summary = "MagicXM4：电量、降噪、EQ 与固件（v1.5.0 合入）",
+                        title = "索尼 WH-1000XM4",
+                        summary = "电量、降噪、EQ 与固件",
                         onClick = onOpenXm4,
                     )
                 }
@@ -2056,19 +2135,25 @@ private fun SystemScreen(
 }
 
 /**
- * 应用页（v1.6.0 起有真内容）：给第三方应用做的增强放这里，
- * 按组排列、以后同类模块继续往下加组。第一组「应用增强」
- * 收掌盟净化（v1.6.0）、小黑盒增强（v1.7.0）、输入法玻璃
- * （v1.8.0）、内联填充（v1.11.0）与书旗净化（v1.11.20）的入口。
+ * 应用页：给第三方应用做的增强放这里。v1.11.21 起按用途
+ * 分组、条目是功能不是模块（4 组 9 条）：去广告与净化 /
+ * 界面与沉浸 / 输入增强 / 工具。掌盟、书旗各拆净化与沉浸
+ * （精简）两个入口，小黑盒拆四个子页分流三组；每个子功能
+ * 只出现一次。
  */
 @Composable
 private fun AppsScreen(
     bottomInset: Dp,
     onOpenPalmPurify: () -> Unit,
-    onOpenHeybox: () -> Unit,
+    onOpenPalmImmersive: () -> Unit,
+    onOpenHeyboxAds: () -> Unit,
+    onOpenHeyboxClean: () -> Unit,
+    onOpenHeyboxBrowse: () -> Unit,
+    onOpenHeyboxMedia: () -> Unit,
+    onOpenShuqiAds: () -> Unit,
+    onOpenShuqiClean: () -> Unit,
     onOpenWetypeGlass: () -> Unit,
     onOpenInlineFill: () -> Unit,
-    onOpenShuqiPure: () -> Unit,
 ) {
     Scaffold(
         containerColor = MiuixTheme.colorScheme.surface,
@@ -2091,32 +2176,81 @@ private fun AppsScreen(
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 24.dp + bottomInset),
             ) {
-                SmallTitle("应用增强")
+                SmallTitle(
+                    text = "去广告与净化",
+                    insideMargin = PaddingValues(start = 4.dp),
+                )
                 Card(modifier = Modifier.fillMaxWidth()) {
                     SuperArrow(
                         title = "掌盟净化",
-                        summary = "给掌上英雄联盟去广告、精简界面与导航条沉浸",
+                        summary = "掌上英雄联盟 · 开屏/弹窗/首页精简",
                         onClick = onOpenPalmPurify,
                     )
                     SuperArrow(
-                        title = "小黑盒增强",
-                        summary = "给小黑盒去广告、内容过滤与动态推送",
-                        onClick = onOpenHeybox,
+                        title = "小黑盒去广告与过滤",
+                        summary = "广告过滤、发帖/评论过滤、信息流",
+                        onClick = onOpenHeyboxAds,
+                    )
+                    SuperArrow(
+                        title = "书旗去广告",
+                        summary = "开屏、阅读插页/横幅、书架横幅",
+                        onClick = onOpenShuqiAds,
+                    )
+                }
+
+                SmallTitle(
+                    text = "界面与沉浸",
+                    insideMargin = PaddingValues(start = 4.dp, top = 16.dp),
+                )
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    SuperArrow(
+                        title = "掌盟沉浸",
+                        summary = "掌上英雄联盟 · 透明沉浸",
+                        onClick = onOpenPalmImmersive,
+                    )
+                    SuperArrow(
+                        title = "小黑盒界面精简",
+                        summary = "搜索页/帖子详情/游戏库精简、红点",
+                        onClick = onOpenHeyboxClean,
+                    )
+                    SuperArrow(
+                        title = "书旗界面精简",
+                        summary = "隐藏页签、跟随系统日夜、底栏页签",
+                        onClick = onOpenShuqiClean,
                     )
                     SuperArrow(
                         title = "输入法玻璃",
-                        summary = "给微信/豆包输入法的键盘换上系统液态玻璃（MOS液态输入）",
+                        summary = "微信/豆包输入法 · 液态玻璃键盘",
                         onClick = onOpenWetypeGlass,
                     )
+                }
+
+                SmallTitle(
+                    text = "输入增强",
+                    insideMargin = PaddingValues(start = 4.dp, top = 16.dp),
+                )
+                Card(modifier = Modifier.fillMaxWidth()) {
                     SuperArrow(
                         title = "内联填充",
-                        summary = "让密码管理器的建议直接进输入法候选栏（KeyFill）",
+                        summary = "密码建议进输入法候选栏",
                         onClick = onOpenInlineFill,
                     )
+                }
+
+                SmallTitle(
+                    text = "工具",
+                    insideMargin = PaddingValues(start = 4.dp, top = 16.dp),
+                )
+                Card(modifier = Modifier.fillMaxWidth()) {
                     SuperArrow(
-                        title = "书旗净化",
-                        summary = "给书旗小说去广告、精简界面并跟随系统日夜模式",
-                        onClick = onOpenShuqiPure,
+                        title = "小黑盒浏览增强",
+                        summary = "解除复制、评论交互、网页重定向",
+                        onClick = onOpenHeyboxBrowse,
+                    )
+                    SuperArrow(
+                        title = "小黑盒媒体与自动化",
+                        summary = "截图、视频下载、每日任务、动态推送",
+                        onClick = onOpenHeyboxMedia,
                     )
                 }
                 Card(
@@ -2365,6 +2499,12 @@ private data class HomeState(
     val nighticonEnabled: Boolean = false,
     /** 锁屏快捷面板总开关（v1.9.0 合入 LockPanel；镜像偏好 lockpanel_settings 的 master 键）。 */
     val lockpanelEnabled: Boolean = false,
+    /**
+     * 设备中心退出返回控制中心（v1.11.19 合入；开关自
+     * v1.11.21 起在系统根页设备中心组，落盘仍是 shadeclock
+     * 的 settings 偏好 device_center_back 键 + stamp 第 13 行）。
+     */
+    val deviceCenterBackEnabled: Boolean = true,
 )
 
 private fun loadHomeState(context: Context): HomeState {
@@ -2389,6 +2529,8 @@ private fun loadHomeState(context: Context): HomeState {
     }
     val niPrefs = context.getSharedPreferences("nighticon_settings", Context.MODE_PRIVATE)
     val lpPrefs = context.getSharedPreferences("lockpanel_settings", Context.MODE_PRIVATE)
+    // shadeclock 偏好文件名与 ShadeSettingsActivity 的 PREFS_NAME 同值（"settings"）
+    val shadePrefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
     return HomeState(
         shadeclockEnabled = features[FeatureGate.SHADE_CLOCK] ?: true,
         navwakeEnabled = NavWakeStore.readEnabled(context),
@@ -2396,6 +2538,7 @@ private fun loadHomeState(context: Context): HomeState {
         quickgestureSummary = qgSummary,
         nighticonEnabled = niPrefs.getBoolean("enabled", false),
         lockpanelEnabled = lpPrefs.getBoolean("master", false),
+        deviceCenterBackEnabled = shadePrefs.getBoolean(ThemeStore.KEY_DEVICE_CENTER_BACK, true),
     )
 }
 

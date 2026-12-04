@@ -37,6 +37,10 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 模块统一接管，本模块不再触碰掌盟底栏；其余组（界面/开屏/
  * 首页/弹窗/其他）原样保留，「透明沉浸」是系统导航条沉浸、
  * 不属于应用底栏，保留不动。
+ *
+ * v1.11.21：按用途重排——「透明沉浸」单项拆出为独立子页
+ * [PalmImmersiveScreen]（应用页「界面与沉浸」组入口），本页
+ * 只剩净化类四组（开屏/首页/弹窗/其他）；键与落盘不动。
  */
 @Composable
 internal fun PalmPurifyScreen(
@@ -70,18 +74,6 @@ internal fun PalmPurifyScreen(
                         modifier = Modifier.padding(16.dp),
                         color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                         style = MiuixTheme.textStyles.body2,
-                    )
-                }
-            }
-            item { SmallTitle("界面") }
-            item {
-                Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
-                    PalmSwitch(
-                        title = "透明沉浸",
-                        summary = "掌盟窗口透明沉浸，页面内容透到系统栏下",
-                        key = ModulePrefs.KEY_IMMERSIVE,
-                        default = ModulePrefs.DEFAULT_IMMERSIVE,
-                        bump = bump,
                     )
                 }
             }
@@ -143,6 +135,63 @@ internal fun PalmPurifyScreen(
                         summary = "把侦察日志写进 LSPosed 日志，排查问题时打开",
                         key = ModulePrefs.KEY_DEBUG_LOG,
                         default = ModulePrefs.DEFAULT_DEBUG_LOG,
+                        bump = bump,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 「掌盟沉浸」设置子页（v1.11.21 从掌盟净化页拆出）：只有
+ * 「透明沉浸」一项——它是系统导航条沉浸、按用途归应用页
+ * 「界面与沉浸」组，与净化页分开入口；键、默认值、落盘
+ * 通道与拆分前逐字一致。
+ */
+@Composable
+internal fun PalmImmersiveScreen(
+    onBack: () -> Unit,
+    bottomInset: Dp = 0.dp,
+) {
+    var tick by remember { mutableIntStateOf(0) }
+    val bump: () -> Unit = { tick++ }
+
+    LaunchedEffect(Unit) {
+        val imported = withContext(Dispatchers.IO) { PalmMigration.importIfNeeded() }
+        if (imported) bump()
+    }
+
+    CompositionLocalProvider(LocalLpBottomInset provides bottomInset) {
+        MiuixPage(
+            title = "掌盟沉浸",
+            onBack = onBack,
+            actions = {
+                RestartScopeAction(
+                    hosts = listOf("com.tencent.qt.qtl"),
+                    label = "掌盟",
+                )
+            },
+        ) {
+            @Suppress("UNUSED_EXPRESSION") tick
+            item {
+                Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
+                    Text(
+                        "掌盟窗口的系统导航条沉浸。开关经落盘通道同步给掌盟进程，下次打开掌盟时生效。",
+                        modifier = Modifier.padding(16.dp),
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        style = MiuixTheme.textStyles.body2,
+                    )
+                }
+            }
+            item { SmallTitle("界面") }
+            item {
+                Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
+                    PalmSwitch(
+                        title = "透明沉浸",
+                        summary = "掌盟窗口透明沉浸，页面内容透到系统栏下",
+                        key = ModulePrefs.KEY_IMMERSIVE,
+                        default = ModulePrefs.DEFAULT_IMMERSIVE,
                         bump = bump,
                     )
                 }

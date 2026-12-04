@@ -1,6 +1,7 @@
 package io.github.yuxiximyxx.honortoolbox.wetypeglass
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -59,6 +60,11 @@ import kotlin.math.roundToInt
  * 底色原版是取色行，这里点开对话框填十六进制色值（原版
  * colorRow 本质也是文本编辑）。设置改动在下次呼出键盘时
  * 生效（hook 端快照节流重拉），或点「重启输入法」立即生效。
+ *
+ * v1.11.21：5 个「高级 ·」组（背景/按键/拼音行位置/玻璃
+ * 质感/场景）下沉到「高级设置」二级页，第一层只留入口行；
+ * 键、默认值、取值范围不变，仍是同一页组件按页内状态切换
+ * 渲染（标题与返回随之切换，系统返回键先回第一层）。
  */
 private class ColorReq(val key: String, val title: String)
 
@@ -74,6 +80,9 @@ internal fun WetypeGlassScreen(
     var colorReq by remember { mutableStateOf<ColorReq?>(null) }
     var resetAsk by remember { mutableStateOf(false) }
     var testText by remember { mutableStateOf("") }
+    // 「高级设置」二级页（v1.11.21）：页内状态、不落盘
+    var showAdvanced by remember { mutableStateOf(false) }
+    BackHandler(enabled = showAdvanced) { showAdvanced = false }
 
     LaunchedEffect(Unit) {
         WgSettingsStore.seedIfNeeded(context)
@@ -95,8 +104,8 @@ internal fun WetypeGlassScreen(
 
     CompositionLocalProvider(LocalLpBottomInset provides bottomInset) {
         MiuixPage(
-            title = "输入法玻璃",
-            onBack = onBack,
+            title = if (showAdvanced) "高级设置" else "输入法玻璃",
+            onBack = if (showAdvanced) ({ showAdvanced = false }) else onBack,
             actions = {
                 RestartScopeAction(
                     hosts = listOf("com.tencent.wetype", "com.bytedance.android.doubaoime"),
@@ -145,6 +154,7 @@ internal fun WetypeGlassScreen(
             },
         ) {
             @Suppress("UNUSED_EXPRESSION") tick
+            if (!showAdvanced) {
             // ---- 主卡片：总开关 + 重启输入法 + 试用输入框 ----
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -248,6 +258,9 @@ internal fun WetypeGlassScreen(
                 }
             }
 
+            }
+
+            if (showAdvanced) {
             // ---- 高级 · 背景 ----
             wgGroup("高级 · 背景")
             item {
@@ -317,6 +330,20 @@ internal fun WetypeGlassScreen(
                 }
             }
 
+            }
+
+            if (!showAdvanced) {
+            // ---- 高级设置入口（v1.11.21：高级 5 组下沉二级页） ----
+            item {
+                Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
+                    SuperArrow(
+                        title = "高级设置",
+                        summary = "背景、按键、拼音行位置、玻璃质感与场景",
+                        onClick = { showAdvanced = true },
+                    )
+                }
+            }
+
             // ---- 恢复默认 ----
             item {
                 Card(Modifier.padding(horizontal = 12.dp).fillMaxWidth()) {
@@ -325,6 +352,7 @@ internal fun WetypeGlassScreen(
                         onClick = { resetAsk = true },
                     )
                 }
+            }
             }
         }
     }
