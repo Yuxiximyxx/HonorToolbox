@@ -17,6 +17,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -42,6 +43,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +75,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
@@ -93,6 +96,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -172,6 +176,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.extra.SuperArrow
+import top.yukonga.miuix.kmp.extra.SuperDialog
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.extended.All
 import top.yukonga.miuix.kmp.icon.extended.Back
@@ -1275,18 +1280,27 @@ private fun FloatingGlassBar(
 }
 
 /**
- * 首页：状态总览 + 本机信息 + 重启区（v1.2.1 按已批准效
- * 果图保真重做，v1.2.2 补本机信息卡与大卡跳转）。
- * 顶部渐变状态大卡：激活三态走双信号真值（自检标记或
- * 激活状态文件，见 [ActivationStatus]；旧版 hook 在跑
- * 时是橙色中间态），作用域个数读模块声明的作用域数组；
- * 整卡可点、点一下直接打开 LSPosed 管理器（小乐
- * v1.2.1 点名要的）。其下两张并排小卡（已启用功
- * 能数、魔方版本）；再下是「本机信息」卡（机型/系统版
- * 本/Android 版本/内核版本，全是真读的系统值）；「重启
- * 作用域」三行收进一张卡、行间细分割线、点行即执行——
- * 全应用唯一的重启入口（右上角按钮与底部弹窗已撤除）；
- * 底部是停用旧模块的提示卡。
+ * 首页：状态总览 + 本机信息 + 重启区（v1.11.24 按小乐给的
+ * SukiSU 管理器首页参考图改版，版式逐项对位）：
+ * - 顶行右上角电源图标按钮 = 软重启快捷入口：点击弹确认，
+ *   确认后走与页内「重启系统界面」完全同一实现（写重启令
+ *   牌），不另造一套；页内重启三行仍是完整入口、两者并存。
+ * - 大标题「魔方」粗黑大字（参考图 SukiSU 的排法）。
+ * - 状态大卡改浅色柔和色调（参考图浅绿「工作中」卡）：
+ *   激活三态真值不变（自检标记或激活状态文件双信号，见
+ *   [ActivationStatus]），配色按三态分——运行中绿、旧版
+ *   hook 在跑琥珀、未激活红；日夜两主题都取柔和色（夜间
+ *   用深色调同系底）。卡内顶部 chips 行（版本号 / LSPosed /
+ *   作用域数）、大号状态字、右侧出血的大号状态图形（对
+ *   勾 / 感叹 / 叉，按三态换形）；整卡仍可点开 LSPosed
+ *   管理器（v1.2.1 点名口径不变）。
+ * - 双列数据瓦片（参考图「12 超级用户 / 5 模块」排法：
+ *   大数字在上、小标签在下）：左 = 已启用功能数（与改版
+ *   前同一计数口径），右 = 作用域宿主数（与大卡副文案同
+ *   一 scopeCount 口径，即模块声明的作用域数组总数）。
+ * - 「本机信息」整卡沿用行式列表（机型/系统版本/Android
+ *   版本/内核版本，全是真读的系统值）；「重启作用域」卡
+ *   三行 + 全部作用域入口、底部停用旧模块提示卡均不动。
  */
 @Composable
 private fun HomeScreen(
@@ -1309,15 +1323,13 @@ private fun HomeScreen(
         state.nighticonEnabled,
         state.lockpanelEnabled,
     ).count { it }
+    var showSoftRebootDialog by remember { mutableStateOf(false) }
+    // 生效主题的深浅：跟 Dock 同口径按 surface 亮度判
+    //（应用内可强制深浅，不能只看系统）。
+    val darkTheme = MiuixTheme.colorScheme.surface.luminance() < 0.5f
     Scaffold(
         containerColor = MiuixTheme.colorScheme.surface,
         contentWindowInsets = WindowInsets(0.dp),
-        topBar = {
-            SmallTopAppBar(
-                title = "魔方 MagicCube",
-                color = Color.Transparent,
-            )
-        },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -1327,59 +1339,188 @@ private fun HomeScreen(
         ) {
             Column(
                 modifier = Modifier
+                    .statusBarsPadding()
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 24.dp + bottomInset),
             ) {
-                // ── 状态大卡（激活=蓝；旧版 hook 在跑=橙；未激活=灰）──
-                val heroBrush = when (activationState) {
-                    ActivationUiState.Active -> Brush.linearGradient(
-                        listOf(Color(0xFF2F7CF6), Color(0xFF4A9BF5)),
-                    )
-                    ActivationUiState.ActiveOld -> Brush.linearGradient(
-                        listOf(Color(0xFFDD7E06), Color(0xFFF0A13C)),
-                    )
-                    ActivationUiState.Inactive -> Brush.linearGradient(
-                        listOf(Color(0xFF75757A), Color(0xFF55555A)),
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(heroBrush)
-                        .clickable { onOpenLsposed() },
+                // ── 顶行：右上角电源钮（软重启快捷入口）──
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
                 ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                        Text(
-                            text = when (activationState) {
-                                ActivationUiState.Active -> "模块运行中"
-                                ActivationUiState.ActiveOld -> "已激活 · 旧版运行中"
-                                ActivationUiState.Inactive -> "模块未激活"
-                            },
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                        )
-                        Text(
-                            text = when (activationState) {
-                                ActivationUiState.Active ->
-                                    "LSPosed 已激活 · 作用域 $scopeCount 个进程"
-                                ActivationUiState.ActiveOld ->
-                                    "作用域里跑的还是 versionCode ${activationFileVersion ?: "?"}" +
-                                        " 的 hook · 重启作用域后更新至本版"
-                                ActivationUiState.Inactive ->
-                                    "请在 LSPosed 里启用本模块 · 作用域 $scopeCount 个进程"
-                            },
-                            fontSize = 12.5.sp,
-                            color = Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.padding(top = 3.dp),
+                    IconButton(onClick = { showSoftRebootDialog = true }) {
+                        PowerIcon(
+                            tint = MiuixTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(26.dp),
                         )
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
+                // ── 大标题（参考图 SukiSU 的粗黑大字排法）──
+                Text(
+                    text = "魔方",
+                    fontSize = 40.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MiuixTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(top = 2.dp, bottom = 16.dp),
+                )
 
-                // ── 两张并排小卡：已启用功能 / 魔方版本 ──
+                // ── 状态大卡（浅色柔和底 + chips + 大状态字 +
+                // 右侧出血大图形；三态换色：绿/琥珀/红）──
+                val heroBg = when (activationState) {
+                    ActivationUiState.Active ->
+                        if (darkTheme) Color(0xFF17351D) else Color(0xFFE2F4E1)
+                    ActivationUiState.ActiveOld ->
+                        if (darkTheme) Color(0xFF3A2A10) else Color(0xFFFBEED3)
+                    ActivationUiState.Inactive ->
+                        if (darkTheme) Color(0xFF3A1D1D) else Color(0xFFF9E3E3)
+                }
+                val heroAccent = when (activationState) {
+                    ActivationUiState.Active ->
+                        if (darkTheme) Color(0xFF6CC46F) else Color(0xFF43A047)
+                    ActivationUiState.ActiveOld ->
+                        if (darkTheme) Color(0xFFF0A13C) else Color(0xFFDD7E06)
+                    ActivationUiState.Inactive ->
+                        if (darkTheme) Color(0xFFE57373) else Color(0xFFD64545)
+                }
+                val heroChipBg = when (activationState) {
+                    ActivationUiState.Active ->
+                        if (darkTheme) Color(0xFF27512D) else Color(0xFFC6E8C1)
+                    ActivationUiState.ActiveOld ->
+                        if (darkTheme) Color(0xFF54401C) else Color(0xFFF6DFB2)
+                    ActivationUiState.Inactive ->
+                        if (darkTheme) Color(0xFF542A2A) else Color(0xFFF3C8C8)
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(heroBg)
+                        .clickable { onOpenLsposed() },
+                ) {
+                    // 右侧出血的大号状态图形（参考图大对勾的
+                    // 位置与出血量：圆心压出卡片右下角外）。
+                    Canvas(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .graphicsLayer {
+                                translationX = 58.dp.toPx()
+                                translationY = 52.dp.toPx()
+                            }
+                            .size(196.dp),
+                    ) {
+                        val sw = 25.dp.toPx()
+                        val r = size.minDimension / 2f - sw / 2f
+                        drawCircle(
+                            color = heroAccent,
+                            radius = r,
+                            center = center,
+                            style = Stroke(width = sw),
+                        )
+                        val cap = StrokeCap.Round
+                        when (activationState) {
+                            ActivationUiState.Active -> {
+                                // 对勾：两段折线，圆帽收尾
+                                drawLine(
+                                    color = heroAccent,
+                                    start = Offset(center.x - r * 0.42f, center.y + r * 0.02f),
+                                    end = Offset(center.x - r * 0.13f, center.y + r * 0.32f),
+                                    strokeWidth = sw,
+                                    cap = cap,
+                                )
+                                drawLine(
+                                    color = heroAccent,
+                                    start = Offset(center.x - r * 0.13f, center.y + r * 0.32f),
+                                    end = Offset(center.x + r * 0.46f, center.y - r * 0.34f),
+                                    strokeWidth = sw,
+                                    cap = cap,
+                                )
+                            }
+                            ActivationUiState.ActiveOld -> {
+                                // 感叹号：竖线 + 圆点
+                                drawLine(
+                                    color = heroAccent,
+                                    start = Offset(center.x, center.y - r * 0.44f),
+                                    end = Offset(center.x, center.y + r * 0.14f),
+                                    strokeWidth = sw,
+                                    cap = cap,
+                                )
+                                drawCircle(
+                                    color = heroAccent,
+                                    radius = sw * 0.52f,
+                                    center = Offset(center.x, center.y + r * 0.46f),
+                                )
+                            }
+                            ActivationUiState.Inactive -> {
+                                // 叉：两段斜线
+                                drawLine(
+                                    color = heroAccent,
+                                    start = Offset(center.x - r * 0.34f, center.y - r * 0.34f),
+                                    end = Offset(center.x + r * 0.34f, center.y + r * 0.34f),
+                                    strokeWidth = sw,
+                                    cap = cap,
+                                )
+                                drawLine(
+                                    color = heroAccent,
+                                    start = Offset(center.x + r * 0.34f, center.y - r * 0.34f),
+                                    end = Offset(center.x - r * 0.34f, center.y + r * 0.34f),
+                                    strokeWidth = sw,
+                                    cap = cap,
+                                )
+                            }
+                        }
+                    }
+                    Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
+                        // chips 行：版本号（实心强调色）+ 框架 + 作用域数
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HeroChip(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                bg = heroAccent,
+                                fg = Color.White,
+                            )
+                            HeroChip(
+                                text = "LSPosed",
+                                bg = heroChipBg,
+                                fg = MiuixTheme.colorScheme.onSurface,
+                            )
+                            HeroChip(
+                                text = "作用域 $scopeCount",
+                                bg = heroChipBg,
+                                fg = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Column(modifier = Modifier.padding(top = 20.dp, end = 104.dp)) {
+                            Text(
+                                text = when (activationState) {
+                                    ActivationUiState.Active -> "运行中"
+                                    ActivationUiState.ActiveOld -> "旧版运行中"
+                                    ActivationUiState.Inactive -> "未激活"
+                                },
+                                fontSize = 34.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MiuixTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = when (activationState) {
+                                    ActivationUiState.Active ->
+                                        "LSPosed 已激活 · 作用域 $scopeCount 个进程"
+                                    ActivationUiState.ActiveOld ->
+                                        "作用域里跑的还是 versionCode ${activationFileVersion ?: "?"}" +
+                                            " 的 hook · 重启作用域后更新至本版"
+                                    ActivationUiState.Inactive ->
+                                        "请在 LSPosed 里启用本模块 · 作用域 $scopeCount 个进程"
+                                },
+                                fontSize = 13.sp,
+                                color = MiuixTheme.colorScheme.onSurface.copy(alpha = 0.62f),
+                                modifier = Modifier.padding(top = 5.dp),
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+
+                // ── 双列数据瓦片（大数字在上、小标签在下）──
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1391,27 +1532,26 @@ private fun HomeScreen(
                             .weight(1f)
                             .fillMaxHeight(),
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
-                            Text(
-                                text = "已启用功能",
-                                fontSize = 12.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                            )
-                            Row(
-                                modifier = Modifier.padding(top = 2.dp),
-                                verticalAlignment = Alignment.Bottom,
-                            ) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                            Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
                                     text = "$enabledCount",
-                                    fontSize = 22.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 34.sp,
+                                    fontWeight = FontWeight.ExtraBold,
                                 )
                                 Text(
                                     text = " / 5",
-                                    fontSize = 13.sp,
+                                    fontSize = 14.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.padding(bottom = 4.dp),
                                 )
                             }
+                            Text(
+                                text = "已启用功能",
+                                fontSize = 13.5.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
                         }
                     }
                     Card(
@@ -1419,17 +1559,17 @@ private fun HomeScreen(
                             .weight(1f)
                             .fillMaxHeight(),
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                             Text(
-                                text = "魔方版本",
-                                fontSize = 12.sp,
-                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                text = "$scopeCount",
+                                fontSize = 34.sp,
+                                fontWeight = FontWeight.ExtraBold,
                             )
                             Text(
-                                text = BuildConfig.VERSION_NAME,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(top = 2.dp),
+                                text = "作用域宿主",
+                                fontSize = 13.5.sp,
+                                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.padding(top = 4.dp),
                             )
                         }
                     }
@@ -1503,6 +1643,80 @@ private fun HomeScreen(
                 }
             }
         }
+        // 软重启确认弹窗（SuperDialog 须落在 Scaffold 内容槽内）
+        SuperDialog(
+            show = showSoftRebootDialog,
+            title = "软重启",
+            summary = "重启系统界面，与下方「重启系统界面」是同一个动作；各功能改完的设置靠它生效。",
+            onDismissRequest = { showSoftRebootDialog = false },
+            outsideMargin = DpSize(12.dp, bottomInset + 12.dp),
+        ) {
+            Row(Modifier.fillMaxWidth()) {
+                TextButton(
+                    text = "取消",
+                    onClick = { showSoftRebootDialog = false },
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(12.dp))
+                TextButton(
+                    text = "重启",
+                    onClick = {
+                        showSoftRebootDialog = false
+                        onRestartSystemUi()
+                    },
+                    colors = ButtonDefaults.textButtonColorsPrimary(),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+/** 状态大卡 chips 行的一枚小标签（参考图 LKM / 自定义 / 超级模式的排法）。 */
+@Composable
+private fun HeroChip(text: String, bg: Color, fg: Color) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+    ) {
+        Text(
+            text = text,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = fg,
+        )
+    }
+}
+
+/**
+ * 电源符号（参考图右上角同款字形：顶部开口圆弧 + 竖线）。
+ * miuix 0.8.8 图标库没有电源图标，用 Canvas 按字形原样描：
+ * 圆弧自顶端缺口两侧起止（-50° 起顺时针 280°），竖线从
+ * 缺口上方压进圆心方向。
+ */
+@Composable
+private fun PowerIcon(tint: Color, modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val stroke = 2.3.dp.toPx()
+        val r = size.minDimension / 2f - stroke
+        drawArc(
+            color = tint,
+            startAngle = -50f,
+            sweepAngle = 280f,
+            useCenter = false,
+            topLeft = Offset(center.x - r, center.y - r),
+            size = Size(r * 2f, r * 2f),
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+        drawLine(
+            color = tint,
+            start = Offset(center.x, center.y - r - stroke * 0.7f),
+            end = Offset(center.x, center.y - r * 0.28f),
+            strokeWidth = stroke,
+            cap = StrokeCap.Round,
+        )
     }
 }
 

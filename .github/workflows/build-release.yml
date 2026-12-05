@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.23-release.apk
+          cp "$SRC" dist/MagicCube-1.11.24-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.23-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.24-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,22 +66,22 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.23
-          name: 魔方 MagicCube 1.11.23
+          tag_name: v1.11.24
+          name: 魔方 MagicCube 1.11.24
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.23
+            ## 魔方 MagicCube 1.11.24
 
             ### 本版变化
 
-            - **书旗净化升到独立版 v1.0.7 水平**（独立版已真机验通收口，本版整套合入）：
-              - **导航条沉浸修正版**：v1.11.22 的全局沉浸在段落评论弹层被真机证伪（底部白带还在）——本版补齐三件：应用前先给窗口补绘制系统栏背景的 flag 再压透明色、段评容器被宿主垫起的底部 padding 压回 0、段评窗口背景压透明，并保留窗口状态回读打点。
-              - **启动页自定义**：「书旗界面精简」页新增「启动」组单选（书架/书城/福利/分类/我的，默认书架），冷启动书旗落在所选页，热启不抢当前页；所选页被底栏隐藏时自动回退书架。
-              - **屏蔽章末推广**：「书旗去广告」页新增开关（默认开）——章末的短剧推广页与荐书卡都堵，插入点与两条链的数据请求分发双层拦截，章末不再为推广发请求；作者说/评论入口不受影响。
-              - **夜间模式可自定义颜色**：「书旗界面精简」页新增开关（默认开）——夜间在阅读设置里换背景/字体颜色不再被切回日间，只换正文页底色与字色，顶部菜单与状态栏保持夜间深色；选择会落盘，退出阅读再进自动恢复；恢复纯夜间只认在面板里真点「夜间」一项。
-              - **卡顿节流**：阅读页 flags 改写加整数快速路径与窗口判定缓存、补设按窗口去重；章末五入口带频次/耗时打点（LSPosed 日志搜 [ShuqiPure]）。
-            - **关于页来源名单可点**：「来源」名单逐条改成独立行，有公开仓库的条目点击用浏览器打开对应仓库；LockPanel 原项目无公开仓库，保持不可点并在行内注明。
+            - **首页按 SukiSU 管理器首页参考图改版**（版式对位、数据仍是魔方自己的真值）：
+              - **右上角电源按钮 = 软重启快捷入口**：点击弹确认，确认后执行软重启——与页内「重启系统界面」完全同一动作（写重启令牌），不另造一套；页内原有重启三行（重启系统界面 / 重启桌面 / 强停快服务）+「全部作用域」入口保留不动，两者并存。
+              - **大标题「魔方」**：粗黑大字，照参考图 SukiSU 的排法。
+              - **状态大卡改浅色柔和色调**：卡内顶部 chips 行（版本号 / LSPosed / 作用域数）、大号状态字、右侧出血的大号状态图形；配色按激活三态分——运行中绿（大对勾）、旧版 hook 在跑琥珀（感叹号）、未激活红（叉）；日夜两主题都取同系柔和色（夜间为深色调底）。激活判定仍是双信号真值（自检标记或激活状态文件），整卡点击仍是打开 LSPosed 管理器。
+              - **双列数据瓦片**：大数字在上、小标签在下——左「已启用功能」（计数口径不变），右「作用域宿主」（与大卡同一作用域总数口径）。
+              - **本机信息**：整卡沿用行式列表收纳（机型 / 系统版本 / Android 版本 / 内核版本，全真读、口径不变）。
 
-            装好本版后请停用独立版 ShuqiPure，避免双重 hook；魔方里书旗的既有开关设置沿用，新增三项按上面落点重设即可。
+            本版只有首页呈现层改版，全部功能与 hook 零改动；悬浮玻璃底栏等定版部件不动。
+
 
           files: dist/*.apk
