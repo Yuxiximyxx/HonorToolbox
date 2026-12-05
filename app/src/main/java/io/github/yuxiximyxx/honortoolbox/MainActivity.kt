@@ -1352,7 +1352,16 @@ private fun HomeScreen(
                 modifier = Modifier
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 32.dp + bottomInset),
+                    // 底部留白（v1.11.27）：bottomInset 的公式
+                    // （栏高 68 + 栏底间隙 10 + 呼吸 16 + 导航条
+                    // inset）静态核算滚到底净空本有 48dp，但
+                    // v1.11.25 真机截图里「重启作用域」组仍沉在
+                    // 悬浮栏后、副文案被玻璃折射扭糊——真机侧
+                    // insets 报告值与 Dock 实际占位存在公式外
+                    // 差额，固定量从 32dp 提到 96dp 兜底：滚到
+                    // 最底时整组停在栏上沿之上、净空 ≥16dp。
+                    // 只加内容侧留白，不动底栏、不垫实色带。
+                    .padding(bottom = 96.dp + bottomInset),
             ) {
                 // ── 标题行：大标题 + 右端电源钮（软重启快捷
                 // 入口，v1.11.25 起与标题同行居中对齐：48dp
@@ -1367,7 +1376,9 @@ private fun HomeScreen(
                     Text(
                         text = "魔方",
                         fontSize = 40.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        // 字重（v1.11.27）：ExtraBold 在真机上
+                        // 笔画发胀，小乐点名降到 Bold。
+                        fontWeight = FontWeight.Bold,
                         color = MiuixTheme.colorScheme.onSurface,
                     )
                     Spacer(Modifier.weight(1f))
@@ -1520,7 +1531,9 @@ private fun HomeScreen(
                                     ActivationUiState.Inactive -> "未激活"
                                 },
                                 fontSize = 34.sp,
-                                fontWeight = FontWeight.ExtraBold,
+                                // 字重同大标题口径（v1.11.27）：
+                                // ExtraBold 发胀，降到 Bold。
+                                fontWeight = FontWeight.Bold,
                                 color = MiuixTheme.colorScheme.onSurface,
                             )
                             Text(

@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.26-release.apk
+          cp "$SRC" dist/MagicCube-1.11.27-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.26-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.27-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,15 +66,16 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.26
-          name: 魔方 MagicCube 1.11.26
+          tag_name: v1.11.27
+          name: 魔方 MagicCube 1.11.27
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.26
+            ## 魔方 MagicCube 1.11.27
 
-            ### 本版变化（只改首页功能计数口径）
+            ### 本版变化（首页两处）
 
-            - **「已启用功能」改大开关口径**：v1.11.25 的逐开关口径数出 136 个，小乐拍板改按功能模块计——总数 12。有总开关的模块看总开关（7 个：通知中心主题、快服务改向、长按唤醒、日夜图标、锁屏快捷面板、输入法玻璃、内联填充），没总开关的模块任一子开关开着即算启用（5 个：资源库增强、荣耀搜索、掌盟净化、小黑盒增强、书旗净化）。首页瓦片改显示「已启用模块数 / 12」，标签同步改「已启用模块」。
+            - **大标题与大状态字降字重**：首页大标题「魔方」和状态大卡的大状态字（如「未激活」）原用 ExtraBold，真机上笔画粗到发胀变形，本版各降一档到 Bold，渲染不再发胀。其余文字字重不动。
+            - **首页滚到底不再被悬浮底栏压住**：v1.11.25 真机截图里「重启作用域」组沉在玻璃底栏后面、行副文案被折射扭糊。查清现行底部留白公式（栏高 68 + 栏底间隙 10 + 呼吸 16 + 导航条 inset）静态核算本有 48dp 净空，但真机侧 insets 报告值与 Dock 实际占位存在公式外差额、余量不够兜底。本版把首页内容侧固定留白从 32dp 提到 96dp：滚到最底时「重启作用域」整组（含最后一行副文案）完整停在悬浮底栏上沿之上、净空至少 16dp。
 
-            本版只有首页计数口径一处变化，全部功能与 hook 零改动；作用域宿主数 23 不变，悬浮玻璃底栏等定版部件不动。
+            本版只有首页这两处变化；底栏本身（定版冻结）不动，不给页面加实色底带，全部功能与 hook 零改动。
           files: dist/*.apk
