@@ -48,13 +48,13 @@ jobs:
           mkdir -p dist
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           echo "release apk: $SRC"
-          cp "$SRC" dist/MagicCube-1.11.25-release.apk
+          cp "$SRC" dist/MagicCube-1.11.26-release.apk
           ls -lh dist
 
       - name: Verify signature
         run: |
           SDK=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.25-release.apk
+          "$SDK/apksigner" verify --print-certs dist/MagicCube-1.11.26-release.apk
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -66,20 +66,15 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.11.25
-          name: 魔方 MagicCube 1.11.25
+          tag_name: v1.11.26
+          name: 魔方 MagicCube 1.11.26
           prerelease: false
           body: |
-            ## 魔方 MagicCube 1.11.25
+            ## 魔方 MagicCube 1.11.26
 
-            ### 本版变化（首页改版修缮，四条逐项）
+            ### 本版变化（只改首页功能计数口径）
 
-            - **文字重叠修掉**：状态大卡右侧大图形缩小（196dp → 160dp）并降不透明度，可见侵入宽度从 138dp 压到 114dp，文字区右界留 128dp——副文案不再钻到图形下面；首页滚动内容底部留白再加 8dp，滚到底时最后一组完整露出、不被悬浮底栏压住。
-            - **「已启用功能」计数换新口径**：旧的「5 / 5」只是 5 个大功能组总开关，与现在几十个功能开关的现实对不上。新口径数设置里全部功能开关——系统页与应用页各子页上真实存在的布尔开关行，逐项走各功能自己的配置通道现读：通知中心主题 6、快服务改向 1、长按唤醒 3、日夜图标 1、锁屏快捷面板 2、资源库增强 5、荣耀搜索 4、掌盟净化 7、小黑盒增强 76、书旗净化 19、输入法玻璃 11、内联填充 1，合计 136 个。不数单选/滑杆/文本类设置、集合逐项勾选、魔方自身外观设置；耳机详情页的开关是耳机本体实时控制、模块侧没有功能开关，不计。
-            - **「作用域宿主」数字纠正**：旧的 24 是声明作用域数组全长，里面混了魔方自身 1 项——自身包名只是激活自检标记、不是任何功能的 hook 宿主。新口径 = 数组去重后去掉自身的不同宿主包数 = 23，大卡 chips、副文案与瓦片同步。
-            - **右上角电源按钮重做观感**：与大标题同行居中对齐，48dp 标准触控区、图标 24dp、描边从 2.3dp 加粗到 2.8dp（与参考图 SukiSU 电源键一致）；点击确认与软重启行为不变。
+            - **「已启用功能」改大开关口径**：v1.11.25 的逐开关口径数出 136 个，小乐拍板改按功能模块计——总数 12。有总开关的模块看总开关（7 个：通知中心主题、快服务改向、长按唤醒、日夜图标、锁屏快捷面板、输入法玻璃、内联填充），没总开关的模块任一子开关开着即算启用（5 个：资源库增强、荣耀搜索、掌盟净化、小黑盒增强、书旗净化）。首页瓦片改显示「已启用模块数 / 12」，标签同步改「已启用模块」。
 
-            本版只有首页呈现层与计数口径修正，全部功能与 hook 零改动；悬浮玻璃底栏等定版部件不动。
-
-
+            本版只有首页计数口径一处变化，全部功能与 hook 零改动；作用域宿主数 23 不变，悬浮玻璃底栏等定版部件不动。
           files: dist/*.apk

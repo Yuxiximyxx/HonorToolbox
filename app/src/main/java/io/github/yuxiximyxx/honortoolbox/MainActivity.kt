@@ -205,7 +205,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
  * 魔方单一宿主。v1.2.0 按小乐拍板的信息架构重排：
  * 底栏四栏「首页 / 系统 / 应用 / 设置」。
  *
- * - 首页：纯状态总览（已启用功能数、机型、系统、版本，全部
+ * - 首页：纯状态总览（已启用模块数、机型、系统、版本，全部
  *   是真能读到的数据）+「重启作用域」三行直接列在页内点行
  *   （v1.7.3 按目标去重：原「重启长按导航条唤醒」与「重启
  *   系统界面」是同一个动作、独立行已删并入其副文案）
@@ -1311,8 +1311,8 @@ private fun FloatingGlassBar(
  *   勾 / 感叹 / 叉，按三态换形）；整卡仍可点开 LSPosed
  *   管理器（v1.2.1 点名口径不变）。
  * - 双列数据瓦片（参考图「12 超级用户 / 5 模块」排法：
- *   大数字在上、小标签在下）：左 = 已启用功能数（v1.11.25
- *   新口径：全部功能开关的已启用/总数，见
+ *   大数字在上、小标签在下）：左 = 已启用模块数（v1.11.26
+ *   大开关口径：按功能模块计的已启用/总数，见
  *   [countFeatureSwitches]），右 = 作用域宿主数（与大卡副
  *   文案同一 scopeCount 口径：声明作用域去重并去掉魔方
  *   自身后的不同宿主包数）。
@@ -1570,7 +1570,7 @@ private fun HomeScreen(
                                 )
                             }
                             Text(
-                                text = "已启用功能",
+                                text = "已启用模块",
                                 fontSize = 13.5.sp,
                                 color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 modifier = Modifier.padding(top = 4.dp),
@@ -2745,7 +2745,7 @@ private data class HomeState(
      * 的 settings 偏好 device_center_back 键 + stamp 第 13 行）。
      */
     val deviceCenterBackEnabled: Boolean = true,
-    /** 全部功能开关的已启用数 / 总数（v1.11.25 新口径，见 [countFeatureSwitches]）。 */
+    /** 已启用模块数 / 模块总数（v1.11.26 大开关口径，见 [countFeatureSwitches]）。 */
     val featureEnabled: Int = 0,
     val featureTotal: Int = 0,
 )
@@ -2824,45 +2824,32 @@ private val HEYBOX_SWITCH_KEYS: List<String> = listOf(
 )
 
 /**
- * 首页「已启用功能」计数（v1.11.25 新口径，取代旧的「5 个
- * 大功能组总开关」——那是少数总开关的数，与现在系统页+
- * 应用页几十个功能开关的现实对不上，小乐点名重审）：
- * 数设置里全部功能开关——系统页与应用页各子页上真实存在
- * 的布尔开关行，逐项走各功能自己的配置通道现读、缺省按
- * 各开关自己的默认值。逐模块清单（合计 136）：
- * - 通知中心主题 6：总开关（FeatureGate）+ 显示背景图 /
- *   小模块 / 隐藏运营商 / 头部卡片模式（settings 偏好四键）
- *   + 设备中心退出返回（同偏好，开关在系统根页设备中心组）；
- * - 快服务改向 1：enabled（与 loadHomeState 同源读）；
- * - 长按唤醒 3：redirect_enabled / tap_back_enabled /
- *   probe_mode（navwake_settings 镜像偏好，与子页 NavConfig
- *   同源、默认值同 NavConfig）；
- * - 日夜图标 1：enabled（与 loadHomeState 同源读）；
- * - 锁屏快捷面板 2：master / hide_change_style（Cfg 现读）；
- * - 资源库增强 5：LpConfig 的 topPullPanel / rightEntry /
- *   swipeUpSearch（按子页显示值 swipeUpSearchActive 计）/
- *   slideFromRight / useRoot（ConfigStore.load 现读）；
- * - 荣耀搜索 4：SearchCfg 的 reqNoAd / hideAi / onlyLocal /
- *   externalBrowser（同一份 LpConfig）；
- * - 掌盟净化 7：ModulePrefs 七键（PalmPrefs 现读）；
- * - 小黑盒增强 76：[HEYBOX_SWITCH_KEYS] 全表
- *   （HeyboxSettingsStore 现读，默认值走 App.BOOLEAN_DEFAULTS）；
- * - 书旗净化 19：ShuqiConfig.DEFAULTS 全表（readAll 现读，
- *   该表即子页展示顺序）；
- * - 输入法玻璃 11：总开关 / 微信 / 豆包 / 去底板 / 边缘
- *   高光 / 桌面搜索铺满 / 语音键 / 荣耀振感 / 豆包英文
- *   字体走 WgSettingsStore 布尔口径；iOS 按键配色与荣耀
- *   logo 是双值开关，按各自 onValue（"ios" / "honor"）计开；
- * - 内联填充 1：InlineFillStore.enabled。
- * 不数：单选 / 滑杆 / 文本类设置（主题与样式选择、偏移与
- * 字号、阈值、关键词、AI 接口配置等——不是开关）；集合逐
- * 项勾选（搜索隐藏卡片 / 首页条目 / 标签页、应用别名清单、
- * 锁屏槽位动作）；魔方自身外观设置（主题模式 / 悬浮底栏 /
- * 玻璃质感，在 app_settings 里，是应用设置不是功能开关）；
- * 耳机详情页的开关行是耳机本体实时控制（佩戴检测等），
- * 模块侧没有功能开关（Free4/XM4 的 AppConfig 无布尔项），
- * 不计。系统/应用根页上的总开关行与子页总开关是同一个
- * 开关，只计一次。
+ * 首页「已启用模块」计数（v1.11.26 大开关口径，小乐拍板，
+ * 取代 v1.11.25 的逐开关 136 口径）：按功能模块计，总数
+ * 12——有总开关的模块看总开关，没总开关的模块任一子开
+ * 关开着即算启用。判定逐项走各功能自己的配置通道现读、
+ * 缺省按各开关自己的默认值：
+ * 有总开关（7）：
+ * - 通知中心主题：总开关（FeatureGate，与 loadHomeState
+ *   同源读的 shadeMaster）；
+ * - 快服务改向：enabled（与 loadHomeState 同源读）；
+ * - 长按唤醒：redirect_enabled（navwake_settings 镜像偏
+ *   好，与子页 NavConfig 同源、默认值同 NavConfig）；
+ * - 日夜图标：enabled（与 loadHomeState 同源读）；
+ * - 锁屏快捷面板：master（Cfg 现读）；
+ * - 输入法玻璃：总开关（WgSettingsStore 的 Config.ENABLE）；
+ * - 内联填充：InlineFillStore.enabled。
+ * 无总开关、任一子项开即算（5）：
+ * - 资源库增强：LpConfig 五键（topPullPanel / rightEntry /
+ *   swipeUpSearchActive / slideFromRight / useRoot）任一；
+ * - 荣耀搜索：同一份 LpConfig 的 search 四键（reqNoAd /
+ *   hideAi / onlyLocal / externalBrowser）任一；
+ * - 掌盟净化：ModulePrefs 七键（PalmPrefs 现读）任一；
+ * - 小黑盒增强：[HEYBOX_SWITCH_KEYS] 全表
+ *   （HeyboxSettingsStore 现读）任一；
+ * - 书旗净化：ShuqiConfig 全表（readAll 现读）任一。
+ * 耳机（Free4/XM4）模块侧没有功能开关（详情页开关行是
+ * 耳机本体实时控制），不在这 12 个里。
  */
 private fun countFeatureSwitches(
     context: Context,
@@ -2871,69 +2858,40 @@ private fun countFeatureSwitches(
     nighticonEnabled: Boolean,
 ): Pair<Int, Int> {
     var enabled = 0
-    var total = 0
-    fun add(value: Boolean) {
-        total++
-        if (value) enabled++
+    fun module(on: Boolean) {
+        if (on) enabled++
     }
-    // 通知中心主题：总开关 + settings 偏好四键 + 设备中心退出返回
-    val shadePrefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
-    add(shadeMaster)
-    add(shadePrefs.getBoolean(ThemeStore.KEY_SHOW_BACKGROUND, false))
-    add(shadePrefs.getBoolean(ThemeStore.KEY_SHOW_WIDGETS, false))
-    add(shadePrefs.getBoolean(ThemeStore.KEY_HIDE_CARRIER, true))
-    add(shadePrefs.getBoolean(ThemeStore.KEY_CARD_MODE, true))
-    add(shadePrefs.getBoolean(ThemeStore.KEY_DEVICE_CENTER_BACK, true))
-    // 快服务改向
-    add(quickgestureEnabled)
-    // 长按唤醒（镜像偏好与默认值与 NavConfig 一致）
+    // 有总开关（7）：直接看总开关
+    module(shadeMaster) // 通知中心主题
+    module(quickgestureEnabled) // 快服务改向
     val navPrefs = context.getSharedPreferences("navwake_settings", Context.MODE_PRIVATE)
-    add(navPrefs.getBoolean("redirect_enabled", true))
-    add(navPrefs.getBoolean("tap_back_enabled", false))
-    add(navPrefs.getBoolean("probe_mode", false))
-    // 日夜图标
-    add(nighticonEnabled)
-    // 锁屏快捷面板
-    add(Cfg.read(context, Cfg.K_MASTER))
-    add(Cfg.read(context, Cfg.K_HIDE_STYLE))
-    // 资源库增强 + 荣耀搜索（同一份 LpConfig）
+    module(navPrefs.getBoolean("redirect_enabled", true)) // 长按唤醒
+    module(nighticonEnabled) // 日夜图标
+    module(Cfg.read(context, Cfg.K_MASTER)) // 锁屏快捷面板
+    module(WgSettingsStore.bool(context, Config.ENABLE)) // 输入法玻璃
+    module(InlineFillStore.enabled(context)) // 内联填充
+    // 无总开关（5）：任一子开关开着即算启用
     val lp = LpConfigStore.load(context)
-    add(lp.topPullPanel)
-    add(lp.rightEntry)
-    add(lp.swipeUpSearchActive)
-    add(lp.slideFromRight)
-    add(lp.useRoot)
-    add(lp.search.reqNoAd)
-    add(lp.search.hideAi)
-    add(lp.search.onlyLocal)
-    add(lp.search.externalBrowser)
-    // 掌盟净化
-    add(PalmPrefs.bool(ModulePrefs.KEY_BLOCK_SPLASH_AD, ModulePrefs.DEFAULT_BLOCK_SPLASH_AD))
-    add(PalmPrefs.bool(ModulePrefs.KEY_SLIM_HOME_MODULES, ModulePrefs.DEFAULT_SLIM_HOME_MODULES))
-    add(PalmPrefs.bool(ModulePrefs.KEY_BLOCK_PROMO_DIALOG, ModulePrefs.DEFAULT_BLOCK_PROMO_DIALOG))
-    add(PalmPrefs.bool(ModulePrefs.KEY_BLOCK_UPDATE_DIALOG, ModulePrefs.DEFAULT_BLOCK_UPDATE_DIALOG))
-    add(PalmPrefs.bool(ModulePrefs.KEY_BLOCK_SHAKE, ModulePrefs.DEFAULT_BLOCK_SHAKE))
-    add(PalmPrefs.bool(ModulePrefs.KEY_DEBUG_LOG, ModulePrefs.DEFAULT_DEBUG_LOG))
-    add(PalmPrefs.bool(ModulePrefs.KEY_IMMERSIVE, ModulePrefs.DEFAULT_IMMERSIVE))
-    // 小黑盒增强
-    for (key in HEYBOX_SWITCH_KEYS) add(HeyboxSettingsStore.bool(context, key))
-    // 书旗净化
-    for (value in ShuqiConfig.readAll(context).values) add(value)
-    // 输入法玻璃（双值开关按 onValue 计开）
-    add(WgSettingsStore.bool(context, Config.ENABLE))
-    add(WgSettingsStore.bool(context, Config.IME_WECHAT))
-    add(WgSettingsStore.bool(context, Config.IME_DOUBAO))
-    add(WgSettingsStore.bool(context, Config.SKIP))
-    add(WgSettingsStore.bool(context, Config.EDGE))
-    add(WgSettingsStore.bool(context, Config.SEARCH_FILL))
-    add(WgSettingsStore.bool(context, Config.VOICE))
-    add(WgSettingsStore.bool(context, Config.HONOR_HAPTIC))
-    add(WgSettingsStore.bool(context, Config.DOUBAO_WE_FONT))
-    add(WgSettingsStore.get(context, Config.KEY_STYLE) == "ios")
-    add(WgSettingsStore.get(context, Config.LOGO) == "honor")
-    // 内联填充
-    add(InlineFillStore.enabled(context))
-    return enabled to total
+    module(
+        lp.topPullPanel || lp.rightEntry || lp.swipeUpSearchActive ||
+            lp.slideFromRight || lp.useRoot,
+    ) // 资源库增强
+    module(
+        lp.search.reqNoAd || lp.search.hideAi || lp.search.onlyLocal ||
+            lp.search.externalBrowser,
+    ) // 荣耀搜索
+    module(
+        PalmPrefs.bool(ModulePrefs.KEY_BLOCK_SPLASH_AD, ModulePrefs.DEFAULT_BLOCK_SPLASH_AD) ||
+            PalmPrefs.bool(ModulePrefs.KEY_SLIM_HOME_MODULES, ModulePrefs.DEFAULT_SLIM_HOME_MODULES) ||
+            PalmPrefs.bool(ModulePrefs.KEY_BLOCK_PROMO_DIALOG, ModulePrefs.DEFAULT_BLOCK_PROMO_DIALOG) ||
+            PalmPrefs.bool(ModulePrefs.KEY_BLOCK_UPDATE_DIALOG, ModulePrefs.DEFAULT_BLOCK_UPDATE_DIALOG) ||
+            PalmPrefs.bool(ModulePrefs.KEY_BLOCK_SHAKE, ModulePrefs.DEFAULT_BLOCK_SHAKE) ||
+            PalmPrefs.bool(ModulePrefs.KEY_DEBUG_LOG, ModulePrefs.DEFAULT_DEBUG_LOG) ||
+            PalmPrefs.bool(ModulePrefs.KEY_IMMERSIVE, ModulePrefs.DEFAULT_IMMERSIVE),
+    ) // 掌盟净化
+    module(HEYBOX_SWITCH_KEYS.any { HeyboxSettingsStore.bool(context, it) }) // 小黑盒增强
+    module(ShuqiConfig.readAll(context).values.any { it }) // 书旗净化
+    return enabled to 12
 }
 
 /** 写手势改向开关：改镜像偏好 + 落盘文件（保留已选的左右目标）。 */
