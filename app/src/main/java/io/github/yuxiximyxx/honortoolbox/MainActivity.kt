@@ -114,17 +114,27 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import com.better.heybox.App
+import com.superboyyy.mosinputglass.Config
+import io.github.yuxiximyxx.honortoolbox.libraryplus.ConfigStore as LpConfigStore
 import io.github.yuxiximyxx.honortoolbox.libraryplus.HonorSearchScreen
 import io.github.yuxiximyxx.honortoolbox.libraryplus.LibraryPlusScreen
+import io.github.yuxiximyxx.honortoolbox.betterheybox.HeyboxSettingsStore
 import io.github.yuxiximyxx.honortoolbox.betterheybox.HeyboxAdsScreen
 import io.github.yuxiximyxx.honortoolbox.betterheybox.HeyboxBrowseScreen
 import io.github.yuxiximyxx.honortoolbox.betterheybox.HeyboxCleanScreen
 import io.github.yuxiximyxx.honortoolbox.betterheybox.HeyboxMediaScreen
 import io.github.yuxiximyxx.honortoolbox.shuqipure.ShuqiAdsScreen
 import io.github.yuxiximyxx.honortoolbox.shuqipure.ShuqiCleanScreen
+import io.github.yuxiximyxx.honortoolbox.shuqipure.ShuqiConfig
 import io.github.yuxiximyxx.honortoolbox.inlinefill.InlineFillScreen
+import io.github.yuxiximyxx.honortoolbox.inlinefill.InlineFillStore
 import io.github.yuxiximyxx.honortoolbox.wetypeglass.WetypeGlassScreen
+import io.github.yuxiximyxx.honortoolbox.wetypeglass.WgSettingsStore
+import io.github.yuxiximyxx.honortoolbox.lockpanel.Cfg
+import io.github.yuxiximyxx.honortoolbox.palmpurify.ModulePrefs
 import io.github.yuxiximyxx.honortoolbox.palmpurify.PalmImmersiveScreen
+import io.github.yuxiximyxx.honortoolbox.palmpurify.PalmPrefs
 import io.github.yuxiximyxx.honortoolbox.palmpurify.PalmPurifyScreen
 import io.github.yuxiximyxx.honortoolbox.magicpods.EarphoneDetailActivity
 import io.github.yuxiximyxx.honortoolbox.magicxm4.EarphoneDetailActivity as Xm4EarphoneDetailActivity
@@ -418,8 +428,14 @@ private fun ToolboxHost(
         activationFile!!.versionCode >= BuildConfig.VERSION_CODE -> ActivationUiState.Active
         else -> ActivationUiState.ActiveOld
     }
+    // 作用域宿主数（v1.11.25 口径修正）：声明数组去重后
+    // 去掉魔方自身——自身包名只是激活自检标记、不是任何
+    // 功能的 hook 宿主，不算「宿主」。数组 24 项 = 23 个
+    // 不同宿主包 + 自身 1 项，故此处显示 23。
     val scopeCount = remember {
-        context.resources.getStringArray(R.array.xposedscope).size
+        context.resources.getStringArray(R.array.xposedscope)
+            .distinct()
+            .count { it != context.packageName }
     }
     var tab by remember { mutableStateOf(ToolboxTab.Home) }
     var systemPage by remember { mutableStateOf(SystemPage.Root) }
@@ -1295,9 +1311,11 @@ private fun FloatingGlassBar(
  *   勾 / 感叹 / 叉，按三态换形）；整卡仍可点开 LSPosed
  *   管理器（v1.2.1 点名口径不变）。
  * - 双列数据瓦片（参考图「12 超级用户 / 5 模块」排法：
- *   大数字在上、小标签在下）：左 = 已启用功能数（与改版
- *   前同一计数口径），右 = 作用域宿主数（与大卡副文案同
- *   一 scopeCount 口径，即模块声明的作用域数组总数）。
+ *   大数字在上、小标签在下）：左 = 已启用功能数（v1.11.25
+ *   新口径：全部功能开关的已启用/总数，见
+ *   [countFeatureSwitches]），右 = 作用域宿主数（与大卡副
+ *   文案同一 scopeCount 口径：声明作用域去重并去掉魔方
+ *   自身后的不同宿主包数）。
  * - 「本机信息」整卡沿用行式列表（机型/系统版本/Android
  *   版本/内核版本，全是真读的系统值）；「重启作用域」卡
  *   三行 + 全部作用域入口、底部停用旧模块提示卡均不动。
@@ -1316,13 +1334,6 @@ private fun HomeScreen(
     onForceStopServiceCenter: () -> Unit,
     onOpenScopeRestart: () -> Unit,
 ) {
-    val enabledCount = listOf(
-        state.quickgestureEnabled,
-        state.navwakeEnabled,
-        state.shadeclockEnabled,
-        state.nighticonEnabled,
-        state.lockpanelEnabled,
-    ).count { it }
     var showSoftRebootDialog by remember { mutableStateOf(false) }
     // 生效主题的深浅：跟 Dock 同口径按 surface 亮度判
     //（应用内可强制深浅，不能只看系统）。
@@ -1341,29 +1352,35 @@ private fun HomeScreen(
                 modifier = Modifier
                     .statusBarsPadding()
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp + bottomInset),
+                    .padding(bottom = 32.dp + bottomInset),
             ) {
-                // ── 顶行：右上角电源钮（软重启快捷入口）──
+                // ── 标题行：大标题 + 右端电源钮（软重启快捷
+                // 入口，v1.11.25 起与标题同行居中对齐：48dp
+                // 触控区、图标 24dp、线条加粗到与参考图
+                // SukiSU 电源键一致的 2.8dp）──
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { showSoftRebootDialog = true }) {
+                    Text(
+                        text = "魔方",
+                        fontSize = 40.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = MiuixTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.weight(1f))
+                    IconButton(
+                        onClick = { showSoftRebootDialog = true },
+                        modifier = Modifier.size(48.dp),
+                    ) {
                         PowerIcon(
                             tint = MiuixTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(24.dp),
                         )
                     }
                 }
-
-                // ── 大标题（参考图 SukiSU 的粗黑大字排法）──
-                Text(
-                    text = "魔方",
-                    fontSize = 40.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    modifier = Modifier.padding(top = 2.dp, bottom = 16.dp),
-                )
 
                 // ── 状态大卡（浅色柔和底 + chips + 大状态字 +
                 // 右侧出血大图形；三态换色：绿/琥珀/红）──
@@ -1400,14 +1417,20 @@ private fun HomeScreen(
                 ) {
                     // 右侧出血的大号状态图形（参考图大对勾的
                     // 位置与出血量：圆心压出卡片右下角外）。
+                    // v1.11.25 缩小并降不透明度：可见侵入宽度
+                    // 160-46=114dp，小于文字区 128dp 的右界，
+                    // 图形绝不压到副文案（真机截图实证旧版
+                    // 196dp 图形侵入 138dp、文字只留 104dp，
+                    // 副文案一截钻到图形下面）。
                     Canvas(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .graphicsLayer {
-                                translationX = 58.dp.toPx()
-                                translationY = 52.dp.toPx()
+                                translationX = 46.dp.toPx()
+                                translationY = 42.dp.toPx()
+                                alpha = 0.9f
                             }
-                            .size(196.dp),
+                            .size(160.dp),
                     ) {
                         val sw = 25.dp.toPx()
                         val r = size.minDimension / 2f - sw / 2f
@@ -1489,7 +1512,7 @@ private fun HomeScreen(
                                 fg = MiuixTheme.colorScheme.onSurface,
                             )
                         }
-                        Column(modifier = Modifier.padding(top = 20.dp, end = 104.dp)) {
+                        Column(modifier = Modifier.padding(top = 20.dp, end = 128.dp)) {
                             Text(
                                 text = when (activationState) {
                                     ActivationUiState.Active -> "运行中"
@@ -1535,12 +1558,12 @@ private fun HomeScreen(
                         Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
                             Row(verticalAlignment = Alignment.Bottom) {
                                 Text(
-                                    text = "$enabledCount",
+                                    text = "${state.featureEnabled}",
                                     fontSize = 34.sp,
                                     fontWeight = FontWeight.ExtraBold,
                                 )
                                 Text(
-                                    text = " / 5",
+                                    text = " / ${state.featureTotal}",
                                     fontSize = 14.sp,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                     modifier = Modifier.padding(bottom = 4.dp),
@@ -1699,7 +1722,10 @@ private fun HeroChip(text: String, bg: Color, fg: Color) {
 @Composable
 private fun PowerIcon(tint: Color, modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
-        val stroke = 2.3.dp.toPx()
+        // 线条粗细与参考图 SukiSU 电源键一致（24dp 字形
+        // 配 2.8dp 描边；旧版 2.3dp 在 26dp 上偏细偏飘，
+        // 小乐点名，v1.11.25 改）。
+        val stroke = 2.8.dp.toPx()
         val r = size.minDimension / 2f - stroke
         drawArc(
             color = tint,
@@ -2719,6 +2745,9 @@ private data class HomeState(
      * 的 settings 偏好 device_center_back 键 + stamp 第 13 行）。
      */
     val deviceCenterBackEnabled: Boolean = true,
+    /** 全部功能开关的已启用数 / 总数（v1.11.25 新口径，见 [countFeatureSwitches]）。 */
+    val featureEnabled: Int = 0,
+    val featureTotal: Int = 0,
 )
 
 private fun loadHomeState(context: Context): HomeState {
@@ -2745,15 +2774,166 @@ private fun loadHomeState(context: Context): HomeState {
     val lpPrefs = context.getSharedPreferences("lockpanel_settings", Context.MODE_PRIVATE)
     // shadeclock 偏好文件名与 ShadeSettingsActivity 的 PREFS_NAME 同值（"settings"）
     val shadePrefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    val shadeEnabled = features[FeatureGate.SHADE_CLOCK] ?: true
+    val niEnabled = niPrefs.getBoolean("enabled", false)
+    val (featureEnabled, featureTotal) =
+        countFeatureSwitches(context, shadeEnabled, qgEnabled, niEnabled)
     return HomeState(
-        shadeclockEnabled = features[FeatureGate.SHADE_CLOCK] ?: true,
+        shadeclockEnabled = shadeEnabled,
         navwakeEnabled = NavWakeStore.readEnabled(context),
         quickgestureEnabled = qgEnabled,
         quickgestureSummary = qgSummary,
-        nighticonEnabled = niPrefs.getBoolean("enabled", false),
+        nighticonEnabled = niEnabled,
         lockpanelEnabled = lpPrefs.getBoolean("master", false),
         deviceCenterBackEnabled = shadePrefs.getBoolean(ThemeStore.KEY_DEVICE_CENTER_BACK, true),
+        featureEnabled = featureEnabled,
+        featureTotal = featureTotal,
     )
+}
+
+/** 小黑盒增强设置四子页全部开关行的键（与 BetterHeyboxSettings 的 HeySwitch 行逐项核对）。 */
+private val HEYBOX_SWITCH_KEYS: List<String> = listOf(
+    App.KEY_OPEN_SCREEN, App.KEY_FEED_AD, App.KEY_BUBBLE_AD, App.KEY_CORNER_AD,
+    App.KEY_PROMOTE_AD, App.KEY_FLOW_DIAGNOSE, App.KEY_BLOCK_VIDEO_POST,
+    App.KEY_POST_NO_LEVEL, App.KEY_POST_AI_ENABLED, App.KEY_FEED_REFRESH_UNDO,
+    App.KEY_FEED_KEEP_PREVIOUS, App.KEY_HOST_HIDE_CY, App.KEY_CY_KEEP_FIRST,
+    App.KEY_BLOCK_CY_COMMENT, App.KEY_BLOCK_GAME_RELAY, App.KEY_RELAY_IGNORE_EMOJI,
+    App.KEY_SEARCH_HIDE_BANNER, App.KEY_SEARCH_HIDE_DISCOVER, App.KEY_SEARCH_HIDE_HOT_RANK,
+    App.KEY_POST_DETAIL_CLEAN, App.KEY_POST_DETAIL_TOPIC_NO_CLICK,
+    App.KEY_POST_DETAIL_TOPIC_HIDE, App.KEY_GAME_LIB_HIDE_BANNER,
+    App.KEY_GAME_LIB_HIDE_MENU, App.KEY_GAME_LIB_HIDE_SECTIONS, App.KEY_COPY_POST,
+    App.KEY_CUSTOM_TEXT_SELECT, App.KEY_COMMENT_FREE_COPY, App.KEY_COMMENT_REPLY_PANEL,
+    App.KEY_COMMENT_AUTO_EXPAND, App.KEY_SYSTEM_SHARE, App.KEY_VIDEO_DOWNLOAD,
+    App.KEY_VIDEO_TO_MP4, App.KEY_SINGLE_COLUMN_FEED, App.KEY_IMAGE_AUTO_ORIGINAL,
+    App.KEY_IMAGE_SHARE_NO_SAVE, App.KEY_PURIFY_SHARE_LINK, App.KEY_BROWSER_REDIRECT,
+    App.KEY_BROWSER_REDIRECT_KNOWN, App.KEY_SCREENSHOT_ENABLED,
+    App.KEY_SCREENSHOT_HIDE_TAGS, App.KEY_SCREENSHOT_HIDE_TIMESTAMPS,
+    App.KEY_SCREENSHOT_HIDE_ACTIONS, App.KEY_SCREENSHOT_ADD_WATERMARK,
+    App.KEY_SCREENSHOT_HIDE_IRRELEVANT, App.KEY_SCREENSHOT_HIDE_CLOSE,
+    App.KEY_SCREENSHOT_HIDE_FOLLOW, App.KEY_SCREENSHOT_HIDE_LIKE_COUNT,
+    App.KEY_SCREENSHOT_HIDE_IMAGE_COUNT, App.KEY_SCREENSHOT_SHARE_NO_SAVE,
+    App.KEY_DAILY_TASK_ENABLED, App.KEY_DAILY_TASK_BACK_HOME, App.KEY_DAILY_TASK_SILENT,
+    App.KEY_MY_TASK_ENABLED, App.KEY_MY_TASK_AUTO_POST, App.KEY_MY_TASK_CLAIM,
+    App.KEY_MY_TASK_DELETE_AFTER, App.KEY_MY_TASK_URGENT_ONLY, App.KEY_SCAN_SHORTCUT,
+    App.KEY_FAKE_NOTIFICATION, App.KEY_FAKE_USAGE_ACCESS, App.KEY_FAKE_USAGE_EMPTY_DATA,
+    App.KEY_FAVOUR_AUTO_CLEAN, App.KEY_HIDE_MSG_DOT, App.KEY_HIDE_MSG_BADGE,
+    App.KEY_BLOCK_UPDATE, App.KEY_WATCH_ENABLED, App.KEY_WATCH_BANNER,
+    App.KEY_WATCH_NOTIFY, App.KEY_WATCH_PUSH_ENABLED, App.KEY_WATCH_TITLE_ONLY,
+    App.KEY_WATCH_STREAM_FETCH, App.KEY_LOG, App.KEY_VERBOSE_LOG,
+    App.KEY_WEB_LOG, App.KEY_WEBVIEW_DEVTOOLS,
+)
+
+/**
+ * 首页「已启用功能」计数（v1.11.25 新口径，取代旧的「5 个
+ * 大功能组总开关」——那是少数总开关的数，与现在系统页+
+ * 应用页几十个功能开关的现实对不上，小乐点名重审）：
+ * 数设置里全部功能开关——系统页与应用页各子页上真实存在
+ * 的布尔开关行，逐项走各功能自己的配置通道现读、缺省按
+ * 各开关自己的默认值。逐模块清单（合计 136）：
+ * - 通知中心主题 6：总开关（FeatureGate）+ 显示背景图 /
+ *   小模块 / 隐藏运营商 / 头部卡片模式（settings 偏好四键）
+ *   + 设备中心退出返回（同偏好，开关在系统根页设备中心组）；
+ * - 快服务改向 1：enabled（与 loadHomeState 同源读）；
+ * - 长按唤醒 3：redirect_enabled / tap_back_enabled /
+ *   probe_mode（navwake_settings 镜像偏好，与子页 NavConfig
+ *   同源、默认值同 NavConfig）；
+ * - 日夜图标 1：enabled（与 loadHomeState 同源读）；
+ * - 锁屏快捷面板 2：master / hide_change_style（Cfg 现读）；
+ * - 资源库增强 5：LpConfig 的 topPullPanel / rightEntry /
+ *   swipeUpSearch（按子页显示值 swipeUpSearchActive 计）/
+ *   slideFromRight / useRoot（ConfigStore.load 现读）；
+ * - 荣耀搜索 4：SearchCfg 的 reqNoAd / hideAi / onlyLocal /
+ *   externalBrowser（同一份 LpConfig）；
+ * - 掌盟净化 7：ModulePrefs 七键（PalmPrefs 现读）；
+ * - 小黑盒增强 76：[HEYBOX_SWITCH_KEYS] 全表
+ *   （HeyboxSettingsStore 现读，默认值走 App.BOOLEAN_DEFAULTS）；
+ * - 书旗净化 19：ShuqiConfig.DEFAULTS 全表（readAll 现读，
+ *   该表即子页展示顺序）；
+ * - 输入法玻璃 11：总开关 / 微信 / 豆包 / 去底板 / 边缘
+ *   高光 / 桌面搜索铺满 / 语音键 / 荣耀振感 / 豆包英文
+ *   字体走 WgSettingsStore 布尔口径；iOS 按键配色与荣耀
+ *   logo 是双值开关，按各自 onValue（"ios" / "honor"）计开；
+ * - 内联填充 1：InlineFillStore.enabled。
+ * 不数：单选 / 滑杆 / 文本类设置（主题与样式选择、偏移与
+ * 字号、阈值、关键词、AI 接口配置等——不是开关）；集合逐
+ * 项勾选（搜索隐藏卡片 / 首页条目 / 标签页、应用别名清单、
+ * 锁屏槽位动作）；魔方自身外观设置（主题模式 / 悬浮底栏 /
+ * 玻璃质感，在 app_settings 里，是应用设置不是功能开关）；
+ * 耳机详情页的开关行是耳机本体实时控制（佩戴检测等），
+ * 模块侧没有功能开关（Free4/XM4 的 AppConfig 无布尔项），
+ * 不计。系统/应用根页上的总开关行与子页总开关是同一个
+ * 开关，只计一次。
+ */
+private fun countFeatureSwitches(
+    context: Context,
+    shadeMaster: Boolean,
+    quickgestureEnabled: Boolean,
+    nighticonEnabled: Boolean,
+): Pair<Int, Int> {
+    var enabled = 0
+    var total = 0
+    fun add(value: Boolean) {
+        total++
+        if (value) enabled++
+    }
+    // 通知中心主题：总开关 + settings 偏好四键 + 设备中心退出返回
+    val shadePrefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    add(shadeMaster)
+    add(shadePrefs.getBoolean(ThemeStore.KEY_SHOW_BACKGROUND, false))
+    add(shadePrefs.getBoolean(ThemeStore.KEY_SHOW_WIDGETS, false))
+    add(shadePrefs.getBoolean(ThemeStore.KEY_HIDE_CARRIER, true))
+    add(shadePrefs.getBoolean(ThemeStore.KEY_CARD_MODE, true))
+    add(shadePrefs.getBoolean(ThemeStore.KEY_DEVICE_CENTER_BACK, true))
+    // 快服务改向
+    add(quickgestureEnabled)
+    // 长按唤醒（镜像偏好与默认值与 NavConfig 一致）
+    val navPrefs = context.getSharedPreferences("navwake_settings", Context.MODE_PRIVATE)
+    add(navPrefs.getBoolean("redirect_enabled", true))
+    add(navPrefs.getBoolean("tap_back_enabled", false))
+    add(navPrefs.getBoolean("probe_mode", false))
+    // 日夜图标
+    add(nighticonEnabled)
+    // 锁屏快捷面板
+    add(Cfg.read(context, Cfg.K_MASTER))
+    add(Cfg.read(context, Cfg.K_HIDE_STYLE))
+    // 资源库增强 + 荣耀搜索（同一份 LpConfig）
+    val lp = LpConfigStore.load(context)
+    add(lp.topPullPanel)
+    add(lp.rightEntry)
+    add(lp.swipeUpSearchActive)
+    add(lp.slideFromRight)
+    add(lp.useRoot)
+    add(lp.search.reqNoAd)
+    add(lp.search.hideAi)
+    add(lp.search.onlyLocal)
+    add(lp.search.externalBrowser)
+    // 掌盟净化
+    add(PalmPrefs.bool(ModulePrefs.KEY_BLOCK_SPLASH_AD, ModulePrefs.DEFAULT_BLOCK_SPLASH_AD))
+    add(PalmPrefs.bool(ModulePrefs.KEY_SLIM_HOME_MODULES, ModulePrefs.DEFAULT_SLIM_HOME_MODULES))
+    add(PalmPrefs.bool(ModulePrefs.KEY_BLOCK_PROMO_DIALOG, ModulePrefs.DEFAULT_BLOCK_PROMO_DIALOG))
+    add(PalmPrefs.bool(ModulePrefs.KEY_BLOCK_UPDATE_DIALOG, ModulePrefs.DEFAULT_BLOCK_UPDATE_DIALOG))
+    add(PalmPrefs.bool(ModulePrefs.KEY_BLOCK_SHAKE, ModulePrefs.DEFAULT_BLOCK_SHAKE))
+    add(PalmPrefs.bool(ModulePrefs.KEY_DEBUG_LOG, ModulePrefs.DEFAULT_DEBUG_LOG))
+    add(PalmPrefs.bool(ModulePrefs.KEY_IMMERSIVE, ModulePrefs.DEFAULT_IMMERSIVE))
+    // 小黑盒增强
+    for (key in HEYBOX_SWITCH_KEYS) add(HeyboxSettingsStore.bool(context, key))
+    // 书旗净化
+    for (value in ShuqiConfig.readAll(context).values) add(value)
+    // 输入法玻璃（双值开关按 onValue 计开）
+    add(WgSettingsStore.bool(context, Config.ENABLE))
+    add(WgSettingsStore.bool(context, Config.IME_WECHAT))
+    add(WgSettingsStore.bool(context, Config.IME_DOUBAO))
+    add(WgSettingsStore.bool(context, Config.SKIP))
+    add(WgSettingsStore.bool(context, Config.EDGE))
+    add(WgSettingsStore.bool(context, Config.SEARCH_FILL))
+    add(WgSettingsStore.bool(context, Config.VOICE))
+    add(WgSettingsStore.bool(context, Config.HONOR_HAPTIC))
+    add(WgSettingsStore.bool(context, Config.DOUBAO_WE_FONT))
+    add(WgSettingsStore.get(context, Config.KEY_STYLE) == "ios")
+    add(WgSettingsStore.get(context, Config.LOGO) == "honor")
+    // 内联填充
+    add(InlineFillStore.enabled(context))
+    return enabled to total
 }
 
 /** 写手势改向开关：改镜像偏好 + 落盘文件（保留已选的左右目标）。 */
